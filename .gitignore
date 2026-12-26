@@ -52,6 +52,8 @@
 /.web-server-pid
 
 /.env
+/.env.jitsi
+/.env.jitsi.auth
 /app/.env.local
 /app/.env.*.local
 /app/.env.local.php

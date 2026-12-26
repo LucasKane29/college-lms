@@ -1,0 +1,9 @@
+include:
+  - path: ./docker-compose.jitsi.yml
+    env_file: ./.env.jitsi
+
+services:
+  app:
+    depends_on:
+      web:
+        condition: service_healthy

@@ -48,3 +48,17 @@ jobs:
             -i ~/.ssh/id_ed25519 \
             -p "$STAGE_PORT" \
             "$STAGE_USER@$STAGE_HOST"
+
+      - name: Verify stage Jitsi over HTTPS
+        if: ${{ vars.STAGE_JITSI_URL != '' }}
+        env:
+          STAGE_JITSI_URL: ${{ vars.STAGE_JITSI_URL }}
+        run: |
+          case "$STAGE_JITSI_URL" in
+            https://?*) ;;
+            *) echo 'STAGE_JITSI_URL must use HTTPS' >&2; exit 1 ;;
+          esac
+          url="${STAGE_JITSI_URL%/}"
+          config="$(curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 "$url/config.js")"
+          grep -Fq 'config.hosts.domain' <<< "$config"
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 --output /dev/null "$url/http-bind"

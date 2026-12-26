@@ -28,8 +28,11 @@ class Discipline
 
     #[ORM\Column(length: 2048, nullable: true)]
     #[Assert\Length(max: 2048)]
-    #[Assert\Url(protocols: ['http', 'https'], requireTld: true)]
+    #[Assert\Url(protocols: ['http', 'https'], requireTld: false)]
     private ?string $videoConferenceUrl = null;
+
+    #[ORM\Column(length: 80, nullable: true)]
+    private ?string $jitsiRoom = null;
 
     #[ORM\Column(type: 'json', nullable: true)]
     #[Assert\Count(max: 100)]
@@ -41,6 +44,17 @@ class Discipline
 
     public function getVideoConferenceUrl(): ?string { return $this->videoConferenceUrl; }
     public function setVideoConferenceUrl(?string $url): static { $this->videoConferenceUrl = trim($url ?? '') ?: null; return $this; }
+
+    public function getJitsiRoom(): ?string
+    {
+        return $this->jitsiRoom;
+    }
+
+    public function setJitsiConference(string $room, string $url): void
+    {
+        $this->jitsiRoom = $room;
+        $this->setVideoConferenceUrl($url);
+    }
     public function getLiterature(): array { return $this->literature ?? []; }
     public function setLiterature(array $literature): static { $this->literature = array_values($literature); return $this; }
 

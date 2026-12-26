@@ -7,6 +7,7 @@ final class TeacherInterface
     public const ROUTES = [
         'app_teacher_dashboard', 'app_teacher_disciplines', 'app_teacher_discipline_show', 'app_teacher_discipline_edit',
         'app_teacher_discipline_topic_new', 'app_teacher_discipline_materials', 'app_teacher_resource_edit',
+        'app_teacher_conference_start',
         'app_schedule', 'app_settings', 'app_lesson_show', 'app_lesson_edit',
         'app_lesson_material_new', 'app_lesson_material_edit', 'app_lesson_material_delete', 'app_lesson_material_download', 'app_lesson_material_view',
         'app_lesson_quiz_new', 'app_lesson_quiz_edit', 'app_lesson_quiz_show', 'app_lesson_quiz_result', 'app_lesson_quiz_preview',

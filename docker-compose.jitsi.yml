@@ -1,0 +1,122 @@
+name: college-jitsi
+
+x-runtime: &runtime
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /run:size=32M,mode=1750,exec
+    - /tmp:size=16M,mode=1777,noexec
+  networks: [jitsi]
+
+x-environment: &environment
+  TZ: ${JITSI_TZ:-Europe/Kyiv}
+  ENABLE_AUTH: '1'
+  ENABLE_GUESTS: '1'
+  AUTH_TYPE: jwt
+  XMPP_SERVER: xmpp.meet.jitsi
+  XMPP_DOMAIN: meet.jitsi
+  XMPP_AUTH_DOMAIN: auth.meet.jitsi
+  XMPP_GUEST_DOMAIN: guest.meet.jitsi
+  XMPP_MUC_DOMAIN: muc.meet.jitsi
+  XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+
+services:
+  web:
+    <<: *runtime
+    image: ghcr.io/jitsi/web:${JITSI_IMAGE_VERSION:-stable-11653}
+    ports:
+      - '127.0.0.1:${JITSI_HTTP_PORT:-18082}:8000'
+    environment:
+      <<: *environment
+      PUBLIC_URL: ${JITSI_PUBLIC_URL:?Set JITSI_PUBLIC_URL in .env.jitsi}
+      DEFAULT_LANGUAGE: uk
+      BOSH_RELATIVE: '1'
+      ENABLE_SUBDOMAINS: '0'
+      DISABLE_HTTPS: '1'
+      ENABLE_HTTP_REDIRECT: '0'
+      ENABLE_LETSENCRYPT: '0'
+      ENABLE_XMPP_WEBSOCKET: '1'
+      ENABLE_SCTP: '1'
+    volumes:
+      - web_config:/config
+      - web_storage:/storage
+      - ./docker/jitsi/custom-config.js:/config/custom-config.js:ro
+      - ./docker/jitsi/custom-interface_config.js:/config/custom-interface_config.js:ro
+    depends_on:
+      prosody:
+        condition: service_started
+      jicofo:
+        condition: service_started
+      jvb:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, 'http://127.0.0.1:8000/http-bind']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  prosody:
+    <<: *runtime
+    image: ghcr.io/jitsi/prosody:${JITSI_IMAGE_VERSION:-stable-11653}
+    env_file: .env.jitsi.auth
+    environment:
+      <<: *environment
+      PUBLIC_URL: ${JITSI_PUBLIC_URL:?Set JITSI_PUBLIC_URL in .env.jitsi}
+      ENABLE_XMPP_WEBSOCKET: '1'
+      JWT_APP_ID: college-lms
+      JWT_ACCEPTED_ISSUERS: college-lms
+      JWT_ACCEPTED_AUDIENCES: jitsi
+      JWT_ALLOW_EMPTY: '0'
+      XMPP_MODULES: persistent_lobby
+      XMPP_MUC_MODULES: muc_wait_for_host,token_affiliation
+      WAIT_FOR_HOST_DISABLE_AUTO_OWNERS: '1'
+      JICOFO_AUTH_PASSWORD: ${JITSI_JICOFO_PASSWORD:?Run docker/jitsi/init-env.sh}
+      JVB_AUTH_PASSWORD: ${JITSI_JVB_PASSWORD:?Run docker/jitsi/init-env.sh}
+    networks:
+      jitsi:
+        aliases: [xmpp.meet.jitsi]
+    volumes:
+      - prosody_config:/config
+      - prosody_storage:/var/lib/prosody
+
+  jicofo:
+    <<: *runtime
+    image: ghcr.io/jitsi/jicofo:${JITSI_IMAGE_VERSION:-stable-11653}
+    environment:
+      <<: *environment
+      JICOFO_AUTH_PASSWORD: ${JITSI_JICOFO_PASSWORD:?Run docker/jitsi/init-env.sh}
+    volumes:
+      - jicofo_config:/config
+    depends_on: [prosody]
+
+  jvb:
+    <<: *runtime
+    image: ghcr.io/jitsi/jvb:${JITSI_IMAGE_VERSION:-stable-11653}
+    ports:
+      - '${JITSI_UDP_BIND:-127.0.0.1}:${JITSI_UDP_PORT:-10000}:10000/udp'
+    environment:
+      <<: *environment
+      JVB_AUTH_PASSWORD: ${JITSI_JVB_PASSWORD:?Run docker/jitsi/init-env.sh}
+      JVB_ADVERTISE_IPS: ${JITSI_ADVERTISE_IPS:?Set JITSI_ADVERTISE_IPS in .env.jitsi}
+      ENABLE_SCTP: '1'
+    volumes:
+      - jvb_config:/config
+    depends_on: [prosody]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, 'http://127.0.0.1:8080/about/health']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+networks:
+  jitsi:
+
+volumes:
+  web_config:
+  web_storage:
+  prosody_config:
+  prosody_storage:
+  jicofo_config:
+  jvb_config:

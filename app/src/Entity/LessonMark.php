@@ -5,7 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
-#[ORM\Table(name: 'lesson_maks')]
+#[ORM\Table(name: 'lesson_marks')]
 #[ORM\UniqueConstraint(name: 'UNIQ_LESSON_MARK_STUDENT', columns: ['lesson_id', 'student_id'])]
 final class LessonMark
 {

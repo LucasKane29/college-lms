@@ -6,6 +6,7 @@ final class StudentInterface
 {
     public const ROUTES = [
         'app_student_dashboard', 'app_student_disciplines', 'app_student_course',
+        'app_student_conference_join',
         'app_student_group', 'app_student_teachers', 'app_student_assignments',
         'app_student_assignment', 'app_student_submission_download',
         'app_student_grades', 'app_student_notifications', 'app_student_search',

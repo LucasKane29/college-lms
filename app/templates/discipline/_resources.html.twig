@@ -1,4 +1,24 @@
 <section class="panel" aria-label="Ресурси дисципліни"><h2 class="panel-title">{% include 'layouts/_menu_icon.html.twig' with {icon: 'book'} only %}Ресурси дисципліни</h2><div class="grid gap-6 md:grid-cols-2">
-    <section><header class="mb-3 flex items-center justify-between gap-3"><h3 class="flex items-center gap-2 text-sm font-medium [&_svg]:size-4">{% include 'layouts/_menu_icon.html.twig' with {icon: 'video'} only %}Відеоконференція</h3>{% if is_granted('LESSON_EDIT', discipline) %}<a class="button button-ghost button-icon" data-turbo-frame="entity-modal" href="{{ path('app_teacher_resource_edit', {id: discipline.id, resource: 'video'}) }}" aria-label="Редагувати відеоконференцію">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a>{% endif %}</header>{% if discipline.videoConferenceUrl %}<a class="button button-secondary button-sm" href="{{ discipline.videoConferenceUrl }}" target="_blank" rel="noopener noreferrer">{% include 'layouts/_menu_icon.html.twig' with {icon: 'external'} only %}Приєднатися до конференції</a>{% else %}<p class="text-sm text-zinc-500">Посилання ще не додано</p>{% endif %}</section>
+    <section>
+        <header class="mb-3 flex items-center justify-between gap-3">
+            <h3 class="flex items-center gap-2 text-sm font-medium [&_svg]:size-4">{% include 'layouts/_menu_icon.html.twig' with {icon: 'video'} only %}Відеоконференція</h3>
+            {% if not discipline.jitsiRoom and is_granted('LESSON_EDIT', discipline) %}
+                <a class="button button-ghost button-icon" data-turbo-frame="entity-modal" href="{{ path('app_teacher_resource_edit', {id: discipline.id, resource: 'video'}) }}" aria-label="Редагувати відеоконференцію">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a>
+            {% endif %}
+        </header>
+        {% if is_granted('LESSON_CREATE', discipline) %}
+            <form method="post" action="{{ path('app_teacher_conference_start', {id: discipline.id}) }}" data-turbo="false">
+                <input type="hidden" name="_token" value="{{ csrf_token('start_conference_' ~ discipline.id) }}">
+                <button class="button button-sm" type="submit">{% include 'layouts/_menu_icon.html.twig' with {icon: 'video'} only %}Розпочати відеоконференцію</button>
+            </form>
+        {% endif %}
+        {% if discipline.jitsiRoom and app.user.role.value == 'ROLE_STUDENT' %}
+            <a class="button button-secondary button-sm" data-turbo="false" href="{{ path('app_student_conference_join', {id: discipline.id}) }}" target="_blank" rel="noopener noreferrer">{% include 'layouts/_menu_icon.html.twig' with {icon: 'external'} only %}Приєднатися до конференції</a>
+        {% elseif discipline.videoConferenceUrl and not discipline.jitsiRoom %}
+            <a class="button button-secondary button-sm" href="{{ discipline.videoConferenceUrl }}" target="_blank" rel="noopener noreferrer">{% include 'layouts/_menu_icon.html.twig' with {icon: 'external'} only %}Приєднатися до конференції</a>
+        {% elseif not discipline.videoConferenceUrl and not is_granted('LESSON_CREATE', discipline) %}
+            <p class="text-sm text-zinc-500">Відеоконференцію ще не створено</p>
+        {% endif %}
+    </section>
     <section><header class="mb-3 flex items-center justify-between gap-3"><h3 class="flex items-center gap-2 text-sm font-medium [&_svg]:size-4">{% include 'layouts/_menu_icon.html.twig' with {icon: 'book'} only %}Література</h3>{% if is_granted('LESSON_EDIT', discipline) %}<a class="button button-ghost button-icon" data-turbo-frame="entity-modal" href="{{ path('app_teacher_resource_edit', {id: discipline.id, resource: 'literature'}) }}" aria-label="Редагувати літературу">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a>{% endif %}</header>{% if discipline.literature %}<ol class="list-decimal space-y-1.5 pl-5 text-sm">{% for item in discipline.literature %}<li><a class="font-medium underline-offset-4 hover:underline" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></li>{% endfor %}</ol>{% else %}<p class="text-sm text-zinc-500">Літературу ще не додано</p>{% endif %}</section>
 </div></section>

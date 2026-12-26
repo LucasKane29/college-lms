@@ -147,6 +147,9 @@ class TeacherDisciplineController extends AbstractController
     {
         $discipline = $manager->find(Discipline::class, $id) ?? throw $this->createNotFoundException();
         $this->denyAccessUnlessGranted(LessonVoter::EDIT, $discipline);
+        if ($resource === 'video' && null !== $discipline->getJitsiRoom()) {
+            throw $this->createAccessDeniedException();
+        }
         $form = $this->createForm(CourseResourceType::class, $discipline, ['resource' => $resource, 'action' => $this->generateUrl('app_teacher_resource_edit', ['id' => $id, 'resource' => $resource])]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {

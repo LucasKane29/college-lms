@@ -34,7 +34,7 @@
 
 ## Перший запуск на stage
 
-Потрібні Docker Engine з Compose v2 (рекомендовано 2.20+), OpenSSL та наявний `app/`. Виконуйте від власника репозиторію, наприклад `deploy`, який має доступ до Docker. PHP і worker працюють як `www-data` з UID/GID цього користувача.
+Потрібні Docker Engine з Compose 2.24 або новішим, OpenSSL та наявний `app/`. Виконуйте від власника репозиторію, наприклад `deploy`, який має доступ до Docker. PHP і worker працюють як `www-data` з UID/GID цього користувача.
 
 ```bash
 cd /opt/college
@@ -83,6 +83,8 @@ docker compose --profile worker ps
 
 ## Адреси та доступ
 
+Для відеозанять локально можна підняти окремий Docker-стек Jitsi Meet. На stage Jitsi запускається разом із LMS через `docker-compose.stage.yml` після одноразового налаштування сервера. [Налаштування Jitsi Meet для локального запуску й stage](docker/jitsi/README.md)
+
 | Сервіс | На Docker-хості | З інших контейнерів |
 |---|---|---|
 | College LMS | `http://127.0.0.1:8080` | `nginx:80` |
@@ -104,8 +106,10 @@ docker compose -f docker-compose.yml -f docker-compose.ide.yml up -d --no-deps -
 ```
 
 MySQL доступний на `127.0.0.1:3307`. За потреби змініть `MYSQL_PORT` у кореневому
-`.env` і повторіть команду. Використовуйте обидва Compose-файли при подальшому
-`up`, щоб зберегти опублікований порт. Внутрішня адреса Symfony — `mysql:3306`.
+`.env` і повторіть команду. Щоб звичайний `docker compose up` у WSL зберігав
+цей порт, додайте до кореневого `.env` локальної копії проєкту
+`COMPOSE_FILE=docker-compose.yml:docker-compose.ide.yml`.
+Внутрішня адреса Symfony — `mysql:3306`.
 
 У PHPStorm відкрийте **Database → + → Data Source → MySQL**:
 

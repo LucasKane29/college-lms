@@ -4,6 +4,7 @@ namespace App\Tests\Functional;
 
 use App\Entity\Discipline;
 use App\Entity\Group;
+use App\Entity\JitsiCredential;
 use App\Entity\User;
 use App\Entity\Pair;
 use App\Entity\Schedule;
@@ -11,12 +12,17 @@ use App\Entity\LessonTopic;
 use App\Security\UserRole;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 class DisciplineTest extends WebTestCase
 {
+    private const JITSI_TEST_SECRET = 'local-test-key-not-used-outside-phpunit';
+
     private KernelBrowser $client;
 
     protected function setUp(): void
@@ -34,6 +40,65 @@ class DisciplineTest extends WebTestCase
     private function manager(): EntityManagerInterface
     {
         return static::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    #[WithEnvironmentVariable('JWT_APP_SECRET', self::JITSI_TEST_SECRET)]
+    #[WithEnvironmentVariable('JITSI_PUBLIC_URL', 'http://localhost:18082')]
+    public function testTeacherStartsAndEnrolledStudentJoinsJitsiConference(): void
+    {
+        $teacher = $this->user('organizer@example.com', UserRole::Teacher)->setFullName('Олена Іванівна Савчук');
+        $group = $this->group($this->user('curator@example.com', UserRole::Curator), 'КН-42');
+        $student = $this->user('enrolled@example.com', UserRole::Student)->setStudentGroup($group);
+        $outsider = $this->user('outsider@example.com', UserRole::Student);
+        $discipline = $this->discipline($teacher, 'Комп’ютерні мережі', [$group]);
+        $id = $discipline->getId();
+        $teacherId = $teacher->getId();
+        $start = '/teacher/disciplines/'.$id.'/conference/start';
+        $join = '/student/disciplines/'.$id.'/conference';
+
+        $this->client->loginUser($teacher);
+        $this->client->request('POST', $start);
+        self::assertResponseStatusCodeSame(403);
+        self::assertNull($this->manager()->find(JitsiCredential::class, $teacherId));
+
+        $this->client->request('GET', '/teacher/disciplines/'.$id);
+        $this->client->submitForm('Розпочати відеоконференцію');
+        self::assertResponseStatusCodeSame(303);
+        $location = $this->client->getResponse()->headers->get('Location');
+        [$url, $fragment] = explode('#', $location, 2);
+        self::assertSame('lang=uk', parse_url($url, PHP_URL_QUERY));
+        parse_str($fragment, $options);
+        $token = json_decode($options['jwt'], flags: JSON_THROW_ON_ERROR);
+        $claims = JWT::decode($token, new Key(self::JITSI_TEST_SECRET, 'HS256'));
+        $saved = $this->manager()->find(Discipline::class, $id);
+        $credential = $this->manager()->find(JitsiCredential::class, $teacherId);
+        self::assertSame($url, $saved->getVideoConferenceUrl());
+        self::assertSame($saved->getJitsiRoom(), $claims->room);
+        self::assertTrue($claims->context->user->moderator);
+        self::assertSame('Олена Іванівна Савчук', $claims->context->user->name);
+        self::assertSame($credential->getCredentialId(), $claims->context->user->id);
+        self::assertSame('Комп’ютерні мережі', json_decode($options['config_subject']));
+
+        $this->client->request('GET', '/teacher/disciplines/'.$id);
+        $this->client->submitForm('Розпочати відеоконференцію');
+        self::assertResponseStatusCodeSame(303);
+        self::assertStringStartsWith($url.'#', $this->client->getResponse()->headers->get('Location'));
+        self::assertSame(1, $this->manager()->getRepository(JitsiCredential::class)->count([]));
+
+        $this->client->loginUser($student);
+        $this->client->request('GET', '/student/disciplines/'.$id);
+        self::assertSelectorExists('a[href="'.$join.'"]');
+        $this->client->request('GET', $join);
+        self::assertResponseStatusCodeSame(303);
+        $studentLocation = $this->client->getResponse()->headers->get('Location');
+        self::assertStringStartsWith($url.'#', $studentLocation);
+        self::assertStringNotContainsString('jwt=', $studentLocation);
+        $this->client->request('POST', $start);
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->loginUser($outsider);
+        $this->client->request('GET', $join);
+        self::assertResponseStatusCodeSame(403);
     }
 
     public function testDisciplinePopupPostsToItsOwnRouteAndDoesNotExposeCode(): void
