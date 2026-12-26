@@ -60,3 +60,8 @@
 /app/public/uploads/
 # PHPStorm files
 .idea
+
+# AI
+.agents
+.codex
+.hermes
