@@ -10,6 +10,8 @@ export default class extends Controller {
         const template = document.createElement('template');
         template.innerHTML = this.prototypeValue.replaceAll(this.placeholderValue, String(this.indexValue++));
         this.listTarget.append(template.content);
+        const form = this.element.closest('form');
+        if (form) form.dataset.reloadAfterCreate = 'true';
         this.listTarget.lastElementChild?.querySelector('textarea, input')?.focus();
     }
 

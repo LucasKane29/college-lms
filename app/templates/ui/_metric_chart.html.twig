@@ -1,0 +1,11 @@
+{% if rows %}
+    {% set width = max(420, rows|length * 64 + 48) %}
+    <div class="overflow-x-auto"><svg class="h-64 min-w-full" viewBox="0 0 {{ width }} 256" role="img" aria-label="{{ label }}">
+        {% for step in 0..5 %}{% set y = 216 - step * 38 %}<line x1="32" x2="{{ width - 8 }}" y1="{{ y }}" y2="{{ y }}" stroke="currentColor" class="text-zinc-200 dark:text-zinc-800" stroke-dasharray="3 3"/><text x="24" y="{{ y + 4 }}" text-anchor="end" fill="currentColor" class="text-zinc-500" font-size="11">{{ (maximum * step / 5)|round(0) }}</text>{% endfor %}
+        {% for row in rows %}
+            {% set value = metric == 'average' ? row.average : row.attendance %}{% set x = 48 + loop.index0 * ((width - 56) / rows|length) %}{% set barWidth = min(44, (width - 56) / rows|length - 12) %}{% set height = max(0, min(190, value / maximum * 190)) %}
+            <rect x="{{ x }}" y="{{ 216 - height }}" width="{{ barWidth }}" height="{{ height }}" rx="4" fill="{{ metric == 'average' ? 'hsl(173 58% 39%)' : 'hsl(12 76% 61%)' }}" tabindex="0" aria-label="{{ row.name }}: {{ value }}{{ metric == 'attendance' ? '%' : '' }}"><title>{{ row.name }}: {{ value }}{{ metric == 'attendance' ? '%' : '' }}</title></rect>
+            <text x="{{ x + barWidth / 2 }}" y="{{ 208 - height }}" text-anchor="middle" fill="currentColor" font-size="12">{{ metric == 'average' ? value|number_format(1, '.', '') : value|round }}{{ metric == 'attendance' ? '%' : '' }}</text><text x="{{ x + barWidth / 2 }}" y="242" text-anchor="middle" fill="currentColor" class="text-zinc-500" font-size="11">{{ row.name }}</text>
+        {% endfor %}
+    </svg></div>
+{% else %}<p class="rounded-lg border border-dashed border-zinc-200 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">Даних ще немає</p>{% endif %}

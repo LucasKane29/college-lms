@@ -13,6 +13,7 @@ class DisciplineVoter extends Voter
 {
     public const MANAGE = 'DISCIPLINE_MANAGE';
     public const VIEW = 'DISCIPLINE_VIEW';
+    public const EDIT_DETAILS = 'DISCIPLINE_EDIT_DETAILS';
 
     public function __construct(private readonly AccessDecisionManagerInterface $decisionManager)
     {
@@ -20,7 +21,7 @@ class DisciplineVoter extends Voter
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return in_array($attribute, [self::MANAGE, self::VIEW], true) && $subject instanceof Discipline;
+        return in_array($attribute, [self::MANAGE, self::VIEW, self::EDIT_DETAILS], true) && $subject instanceof Discipline;
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -32,8 +33,9 @@ class DisciplineVoter extends Voter
         if ($this->decisionManager->decide($token, ['ROLE_HEAD_TEACHER'])) {
             return true;
         }
+        if (self::VIEW === $attribute && $this->decisionManager->decide($token, ['ROLE_ADMINISTRATION'])) return true;
 
-        return self::VIEW === $attribute && $this->decisionManager->decide($token, ['ROLE_TEACHER'])
+        return in_array($attribute, [self::VIEW, self::EDIT_DETAILS], true) && $this->decisionManager->decide($token, ['ROLE_TEACHER'])
             && null !== $user->getId()
             && $subject->hasTeacher($user);
     }

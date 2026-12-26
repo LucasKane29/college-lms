@@ -35,8 +35,26 @@ class Schedule
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?LessonTopic $topic = null;
 
+    #[ORM\Column(length: 30, options: ['default' => 'Лекція'])]
+    #[Assert\Choice(choices: ['Лекція', 'Практика', 'Лабораторна'])]
+    private string $kind = 'Лекція';
+    #[ORM\Column(length: 80, options: ['default' => ''])]
+    #[Assert\Length(max: 80)]
+    private string $room = '';
+
+    public function getKind(): string { return $this->kind; }
+    public function setKind(string $kind): static { $this->kind = $kind; return $this; }
+    public function getRoom(): string { return $this->room; }
+    public function setRoom(string $room): static { $this->room = trim($room); return $this; }
+
     public function getTopic(): ?LessonTopic { return $this->topic; }
-    public function setTopic(?LessonTopic $topic): static { $this->topic = $topic; return $this; }
+    public function setTopic(?LessonTopic $topic): static
+    {
+        $this->topic = $topic;
+        $topic?->publish();
+
+        return $this;
+    }
 
     public function getId(): ?int { return $this->id; }
     public function getLessonDate(): \DateTimeImmutable { return $this->lessonDate; }

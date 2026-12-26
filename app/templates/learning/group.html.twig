@@ -1,15 +1,18 @@
-{% extends 'admin/layout.html.twig' %}
+{% extends 'layouts/authenticated.html.twig' %}
 {% block title %}Моя група · College LMS{% endblock %}
-{% block admin_content %}
-    <h1>Моя група</h1>
-    {% if group %}
-        <p data-ui="admin-description" class="mt-2 mb-6 text-slate-500">{{ group.name }} · Куратор: {{ group.curator.fullName }}</p>
-        <div data-ui="admin-table-scroll" class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table data-ui="admin-table" class="w-full border-collapse text-left text-sm [&_th]:whitespace-nowrap [&_th]:bg-slate-100 [&_th]:font-semibold [&_th]:p-4 [&_td]:p-4 [&_th]:border-b [&_td]:border-b [&_th]:border-slate-200 [&_td]:border-slate-200 [&_th]:align-top [&_td]:align-top [&_td]:min-w-[110px] [&_td]:wrap-anywhere [&_td:last-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-slate-50">
-                <thead><tr><th scope="col">Студенти групи</th></tr></thead>
-                <tbody>{% for student in users %}<tr><td>{{ student.fullName }}</td></tr>{% endfor %}</tbody>
-            </table>
-        </div>
-        {% include 'curator/_pagination.html.twig' with {route: 'app_student_group'} %}
-    {% else %}<p data-ui="admin-description" class="mt-2 mb-6 text-slate-500">Вас ще не додано до групи. Зверніться до куратора.</p>{% endif %}
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold">Моя група</h1>{% if group %}<p class="mt-1 text-sm text-zinc-500">{{ group.name }}{% if group.specialisation %} · {{ group.specialisation.name }}{% endif %}</p>{% endif %}</header>
+{% if group %}
+<div class="mb-6 grid gap-6 xl:grid-cols-3">
+    <section class="panel xl:col-span-2"><h2 class="panel-title">Інформація про групу</h2>
+        <dl class="grid gap-4 sm:grid-cols-2">{% for label, value in {'Назва групи': group.name, 'Спеціалізація': group.specialisation ? group.specialisation.name : '—', 'Курс навчання': group.year ?? '—', 'Кількість студентів': total} %}<div><dt class="text-xs text-zinc-500">{{ label }}</dt><dd class="mt-1 text-sm font-medium">{{ value }}</dd></div>{% endfor %}</dl>
+    </section>
+    <section class="panel"><h2 class="panel-title">Куратор</h2>{% if group.curator %}<p class="text-sm font-medium">{{ group.curator.fullName }}</p><a class="mt-2 block text-sm underline" href="mailto:{{ group.curator.email }}">{{ group.curator.email }}</a>{% else %}<p class="text-sm text-zinc-500">Куратора ще не призначено.</p>{% endif %}</section>
+</div>
+<section class="panel"><h2 class="panel-title">Студенти групи</h2>
+    <div class="overflow-x-auto"><table class="v0-table w-full text-left text-sm"><thead><tr><th scope="col">Студент</th><th scope="col">День народження</th></tr></thead>
+    <tbody>{% for student in users %}<tr class="{{ student.id == app.user.id ? 'bg-emerald-50 dark:bg-emerald-900/20' : '' }}"><td><div class="flex items-center gap-2">{% include 'ui/_student_avatar.html.twig' with {student: student} only %}{{ student.fullName }}{% if student.id == app.user.id %}<span class="rounded-full border border-emerald-500 px-2 text-xs">Ви</span>{% endif %}</div></td><td>{{ student.birthDate ? student.birthDate|date(student.id == app.user.id ? 'd.m.Y' : 'd.m') : '—' }}</td></tr>{% else %}<tr><td colspan="2">У групі ще немає студентів.</td></tr>{% endfor %}</tbody></table></div>
+    {% include 'curator/_pagination.html.twig' with {route: 'app_student_group'} %}
+</section>
+{% else %}<p data-ui="admin-description" class="text-sm text-zinc-500">Вас ще не додано до групи. Зверніться до куратора.</p>{% endif %}
 {% endblock %}

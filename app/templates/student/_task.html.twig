@@ -1,0 +1,12 @@
+{% set task = row.task %}
+{% set labels = {todo: 'До здачі', overdue: 'Прострочено', submitted: 'На перевірці', graded: 'Оцінено'} %}
+<li class="flex flex-wrap items-center gap-3 p-4">
+    <span class="rounded-lg bg-zinc-100 p-2 dark:bg-zinc-800 [&_svg]:size-4">{% include 'layouts/_menu_icon.html.twig' with {icon: row.quiz ? 'clipboard-list' : 'file-text'} only %}</span>
+    <div class="min-w-0 flex-1">
+        <p class="text-sm font-medium">{{ task.title }}</p>
+        <p class="text-xs text-zinc-500">{{ task.lesson.discipline.name }}{% if task.deadline %} · {{ task.deadline|date('d.m.Y H:i', 'Europe/Kyiv') }}{% endif %}</p>
+    </div>
+    <span class="rounded-full px-2 py-1 text-xs {{ row.status == 'overdue' ? 'bg-red-100 text-red-800' : (row.status == 'graded' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-800') }}">{{ labels[row.status] }}</span>
+    {% if row.max %}<span class="text-sm tabular-nums">{{ row.score ?? '—' }}/{{ row.max }}</span>{% endif %}
+    <a class="button button-secondary button-sm" href="{{ path(row.quiz ? 'app_lesson_quiz_show' : 'app_student_assignment', {id: task.id}) }}">{{ row.status == 'todo' ? (row.quiz ? 'До тесту' : 'Здати') : 'Переглянути' }}</a>
+</li>

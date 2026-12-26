@@ -1,13 +1,21 @@
-{% extends 'admin/layout.html.twig' %}
-{% block title %}Створення групи · College LMS{% endblock %}
-{% block admin_content %}
-    <div data-ui="workspace-card" class="max-w-[640px] rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 [&_h1]:text-[28px] [&_h1]:font-semibold [&_h1]:tracking-tight [&_p]:mt-4 [&_p]:leading-relaxed [&_p]:text-slate-500 [&_p]:wrap-anywhere">
-        <a href="{{ path('app_curator_groups') }}">← Групи</a>
-        <h1>Створення групи</h1>
-        {{ form_start(groupForm) }}
-            {{ form_errors(groupForm) }}
-            <div data-ui="admin-field" class="mb-3">{{ form_row(groupForm.name) }}</div>
-            <button type="submit" data-ui="admin-button" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60">Створити групу</button>
+{% extends 'ui/form_layout.html.twig' %}
+{% set modal = app.request.headers.get('Turbo-Frame') == 'entity-modal' %}
+{% set editing = editing|default(false) %}
+{% block title %}{{ editing ? 'Редагувати групу' : 'Нова група' }} · College LMS{% endblock %}
+{% block dialog_class %}group-dialog{% endblock %}
+{% block dialog_close %}{% endblock %}
+{% block form_content %}
+    <div class="mx-auto w-full max-w-lg">
+        {{ form_start(groupForm, {attr: {'data-reload-after-create': editing ? 'false' : 'true'}}) }}
+            <header class="group-form-header flex items-start justify-between gap-4"><div><h1 class="text-lg! font-semibold!">{{ editing ? 'Редагувати групу' : 'Нова група' }}</h1><p>{{ editing ? 'Змініть назву, курс, спеціалізацію або куратора групи.' : 'Створіть групу, закріпіть її за спеціалізацією та оберіть куратора.' }}</p></div>{% if modal %}<button class="dialog-close mt-1 shrink-0" type="button" data-action="modal#cancel" aria-label="Закрити діалог">{% include 'layouts/_menu_icon.html.twig' with {icon: 'close'} only %}</button>{% endif %}</header>
+            <div class="space-y-4 py-5">
+                {{ form_errors(groupForm) }}
+                <div class="grid gap-4 sm:grid-cols-2"><div>{{ form_row(groupForm.name, {row_attr: {class: 'mb-0! space-y-2'}}) }}</div><div>{{ form_row(groupForm.year, {row_attr: {class: 'mb-0! space-y-2'}}) }}</div></div>
+                {{ form_row(groupForm.specialisation, {row_attr: {class: 'mb-0! space-y-2'}}) }}
+                {{ form_row(groupForm.gradingScale, {row_attr: {class: 'mb-0! space-y-2'}}) }}
+                {{ form_row(groupForm.curator, {row_attr: {class: 'mb-0! space-y-2'}}) }}
+            </div>
+            <footer class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{% if modal %}<button class="action-button action-neutral" type="button" data-action="modal#cancel">Скасувати</button>{% else %}<a class="action-button action-neutral" href="{{ path('app_curator_groups') }}">Скасувати</a>{% endif %}<button class="action-button {{ editing ? 'action-edit' : 'action-create' }}" type="submit" data-turbo-submits-with="{{ editing ? 'Збереження…' : 'Створення…' }}">{{ editing ? 'Зберегти зміни' : 'Створити групу' }}</button></footer>
         {{ form_end(groupForm) }}
     </div>
 {% endblock %}

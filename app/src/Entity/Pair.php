@@ -41,6 +41,14 @@ class Pair
 
     public function getId(): ?int { return $this->id; }
     public function getNumber(): int { return $this->number; }
+    public function getRomanNumber(): string { return self::formatRomanNumber($this->number); }
+    public static function formatRomanNumber(int $number): string
+    {
+        if ($number < 1 || $number > 99) return (string) $number;
+        $tens = ['', 'X', 'XX', 'XXX', 'XL', 'L', 'LX', 'LXX', 'LXXX', 'XC'];
+        $units = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+        return $tens[intdiv($number, 10)].$units[$number % 10];
+    }
     public function setNumber(int $number): static { $this->number = $number; return $this; }
     public function getWeekdayStart(): \DateTimeImmutable { return $this->weekdayStart; }
     public function setWeekdayStart(\DateTimeImmutable $time): static { $this->weekdayStart = $time; return $this; }

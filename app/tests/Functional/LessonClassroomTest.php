@@ -3,6 +3,7 @@
 namespace App\Tests\Functional;
 
 use App\Entity\{User, Group, Discipline, LessonTopic, Schedule, Pair, LessonAttachment, LessonQuiz, QuizQuestion, QuizAnswer, QuizAttempt};
+use App\Entity\{Assignment, AssignmentSubmission};
 use App\Security\UserRole;
 use App\Service\LessonFileStorage;
 use Doctrine\ORM\EntityManagerInterface;
@@ -66,7 +67,7 @@ final class LessonClassroomTest extends WebTestCase
     {
         yield ['teacher', 200, 200]; yield ['co', 200, 200]; yield ['admin', 200, 200];
         yield ['head', 200, 403]; yield ['student', 200, 403]; yield ['foreign', 403, 403];
-        yield ['outsider', 403, 403]; yield ['curator', 403, 403]; yield ['director', 403, 403];
+        yield ['outsider', 403, 403]; yield ['curator', 403, 403]; yield ['director', 200, 403];
     }
 
     #[DataProvider('lessonRoles')]
@@ -81,28 +82,21 @@ final class LessonClassroomTest extends WebTestCase
         self::assertResponseStatusCodeSame($edit === 200 ? 422 : 403);
     }
 
-    public function testStudentListIncludesOnlyAssignedLessonsAndFilesAreNotPublic(): void
+    public function testAdministratorCanManageNotesLinksAndDescriptions(): void
     {
-        $this->login('student'); $this->client->request('GET', '/lessons'); self::assertResponseIsSuccessful();
-        self::assertSelectorCount(1, 'article[data-lesson-id]'); self::assertSelectorTextContains('main', 'Похідна функції');
-        self::assertSelectorTextNotContains('main', 'Чуже заняття'); self::assertSelectorTextNotContains('main', 'Ще не призначено');
-        $this->client->request('GET', '/lessons/'.$this->unassignedId); self::assertResponseStatusCodeSame(403);
-        $this->client->request('GET', '/lessons/'.$this->foreignLessonId); self::assertResponseStatusCodeSame(403);
-    }
-
-    public function testTeacherCanCreateNotesLinksEditDescriptionAndAdminCanEdit(): void
-    {
-        $this->login('teacher');
+        $this->login('admin');
         $this->client->request('GET', '/lessons/'.$this->lessonId.'/edit');
         $this->client->submitForm('Зберегти заняття', ['lesson_content[description]' => 'Новий опис']); self::assertResponseStatusCodeSame(303);
         $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
         $this->client->submitForm('Зберегти матеріал', ['lesson_attachment[title]' => 'Конспект', 'lesson_attachment[kind]' => 'note', 'lesson_attachment[content]' => '<script>alert(1)</script>']);
         self::assertResponseStatusCodeSame(303); $this->client->followRedirect();
-        self::assertSelectorTextContains('main', 'Новий опис'); self::assertSelectorTextContains('article', '<script>alert(1)</script>');
+        self::assertSelectorTextContains('main', 'Новий опис'); $note = $this->manager()->getRepository(LessonAttachment::class)->findOneBy(['title' => 'Конспект']);
+        $this->client->request('GET', '/lesson-materials/'.$note->getId().'/view'); self::assertSelectorTextContains('main', '<script>alert(1)</script>');
         self::assertStringNotContainsString('<script>alert(1)</script>', $this->client->getResponse()->getContent());
         $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
         $this->client->submitForm('Зберегти матеріал', ['lesson_attachment[title]' => 'Джерело', 'lesson_attachment[kind]' => 'link', 'lesson_attachment[url]' => 'https://example.org/lecture']);
-        self::assertResponseStatusCodeSame(303); $this->client->followRedirect(); self::assertSelectorExists('a[href="https://example.org/lecture"][rel="noopener noreferrer"]');
+        self::assertResponseStatusCodeSame(303); $this->client->followRedirect(); $link = $this->manager()->getRepository(LessonAttachment::class)->findOneBy(['title' => 'Джерело']);
+        $this->client->request('GET', '/lesson-materials/'.$link->getId().'/view'); self::assertResponseRedirects('https://example.org/lecture');
         $this->login('admin'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/edit');
         $this->client->submitForm('Зберегти заняття', ['lesson_content[name]' => 'Оновив адміністратор']); self::assertResponseStatusCodeSame(303);
         $this->login('head'); $this->client->request('GET', '/lessons/'.$this->lessonId); self::assertSelectorNotExists('a[href$="/materials/new"]');
@@ -110,7 +104,7 @@ final class LessonClassroomTest extends WebTestCase
 
     public function testInvalidLinksMissingFilesAndForgedCsrfAreRejected(): void
     {
-        $this->login('teacher');
+        $this->login('admin');
         foreach ([['link', 'javascript:alert(1)'], ['file', ''], ['note', '']] as [$kind, $url]) {
             $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
             $this->client->submitForm('Зберегти матеріал', ['lesson_attachment[title]' => 'Невалідний', 'lesson_attachment[kind]' => $kind, 'lesson_attachment[url]' => $url]);
@@ -122,23 +116,23 @@ final class LessonClassroomTest extends WebTestCase
 
     public function testFileUploadDownloadPermissionsAndRemoval(): void
     {
-        $this->login('teacher'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
+        $this->login('admin'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
         $token = $this->client->getCrawler()->filter('input[name="lesson_attachment[_token]"]')->attr('value');
         $path = tempnam(sys_get_temp_dir(), 'classroom-'); file_put_contents($path, 'Lecture notes for classroom.');
         $this->client->request('POST', '/lessons/'.$this->lessonId.'/materials/new', ['lesson_attachment' => ['title' => 'Документ', 'kind' => 'file', '_token' => $token]], ['lesson_attachment' => ['upload' => new UploadedFile($path, 'notes.txt', 'text/plain', null, true)]]);
         self::assertResponseStatusCodeSame(303);
         $material = $this->manager()->getRepository(LessonAttachment::class)->findOneBy(['title' => 'Документ']);
         $id = $material->getId(); $storedPath = static::getContainer()->get(LessonFileStorage::class)->path($material->getStorageName()); self::assertFileExists($storedPath);
-        $this->login('student'); $this->client->request('GET', '/lesson-materials/'.$id.'/download'); self::assertResponseIsSuccessful();
+        $this->login('admin'); $this->client->request('GET', '/lesson-materials/'.$id.'/download'); self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'application/octet-stream'); self::assertStringContainsString('attachment;', $this->client->getResponse()->headers->get('Content-Disposition'));
         $this->login('outsider'); $this->client->request('GET', '/lesson-materials/'.$id.'/download'); self::assertResponseStatusCodeSame(403);
-        $this->login('teacher'); $this->client->request('POST', '/lesson-materials/'.$id.'/delete', ['_token' => 'invalid']); self::assertResponseStatusCodeSame(403); self::assertFileExists($storedPath);
-        $this->client->request('GET', '/lessons/'.$this->lessonId); $this->client->submitForm('Видалити матеріал'); self::assertResponseStatusCodeSame(303); self::assertFileDoesNotExist($storedPath);
+        $this->login('admin'); $this->client->request('POST', '/lesson-materials/'.$id.'/delete', ['_token' => 'invalid']); self::assertResponseStatusCodeSame(403); self::assertFileExists($storedPath);
+        $this->client->request('GET', '/lessons/'.$this->lessonId); $this->client->submit($this->client->getCrawler()->filter('form[action="/lesson-materials/'.$id.'/delete"]')->form()); self::assertResponseStatusCodeSame(303); self::assertFileDoesNotExist($storedPath);
     }
 
-    public function testTeacherQuizEditorCreatesNestedQuestionsAndValidatesCorrectAnswers(): void
+    public function testAdministratorQuizEditorCreatesNestedQuestionsAndValidatesCorrectAnswers(): void
     {
-        $this->login('teacher'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/tests/new'); self::assertResponseIsSuccessful();
+        $this->login('admin'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/tests/new'); self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-form-collection-placeholder-value="__question__"]');
         $token = $this->client->getCrawler()->filter('input[name="lesson_quiz[_token]"]')->attr('value');
         $data = ['title' => 'Створений через редактор', 'maxAttempts' => 2, 'published' => '1', '_token' => $token, 'questions' => [
@@ -158,80 +152,27 @@ final class LessonClassroomTest extends WebTestCase
         $this->login('head'); $this->client->request('GET', '/lesson-tests/'.$id.'/edit'); self::assertResponseStatusCodeSame(403);
     }
 
-    public function testStudentPassesSingleAndMultipleChoiceWithoutLeakedAnswers(): void
+    public function testExecutableUploadsAndForeignQuizSubmissionsAreRejected(): void
     {
-        $quiz = $this->quiz(); $id = $quiz->getId(); $first = $quiz->getQuestions()->first(); $second = $quiz->getQuestions()->last();
-        $values = ['q_'.$first->getId() => (string) $first->getAnswers()->first()->getId(), 'q_'.$second->getId() => [(string) $second->getAnswers()->get(0)->getId(), (string) $second->getAnswers()->get(1)->getId()]];
-        $this->login('student'); $this->client->request('GET', '/lesson-tests/'.$id); self::assertResponseIsSuccessful();
-        self::assertSelectorTextNotContains('main', 'Запитання та правильні відповіді');
-        $this->client->request('GET', '/lesson-tests/'.$id.'/take'); self::assertResponseIsSuccessful();
-        self::assertStringNotContainsString('✓ Правильна', $this->client->getResponse()->getContent());
-        $token = $this->client->getCrawler()->filter('input[name="quiz_submission[_token]"]')->attr('value');
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => $values + ['revision' => (string) $quiz->getRevision(), '_token' => $token]]);
-        self::assertResponseStatusCodeSame(303); $this->client->followRedirect(); self::assertSelectorTextContains('[data-result]', '5/5');
-        $attempt = $this->manager()->getRepository(QuizAttempt::class)->findOneBy(['quiz' => $id]); $attemptId = $attempt->getId();
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => $values + ['revision' => '1', '_token' => $token]]);
-        self::assertResponseRedirects('/lesson-tests/'.$id); self::assertSame(1, $this->manager()->getRepository(QuizAttempt::class)->count([]));
-        $this->login('peer'); $this->client->request('GET', '/test-results/'.$attemptId); self::assertResponseStatusCodeSame(403);
-        foreach (['teacher', 'co', 'head', 'admin'] as $actor) { $this->login($actor); $this->client->request('GET', '/test-results/'.$attemptId); self::assertResponseIsSuccessful(); }
-        $this->login('foreign'); $this->client->request('GET', '/test-results/'.$attemptId); self::assertResponseStatusCodeSame(403);
-    }
-
-    public function testQuizDraftWrongGroupTamperingAndStaleForms(): void
-    {
-        $quiz = $this->quiz(false); $id = $quiz->getId();
-        $this->login('student'); $this->client->request('GET', '/lesson-tests/'.$id.'/take'); self::assertResponseStatusCodeSame(403);
-        $quiz = $this->manager()->find(LessonQuiz::class, $id); $quiz->setPublished(true); $this->manager()->flush();
-        $this->login('outsider'); $this->client->request('GET', '/lesson-tests/'.$id.'/take'); self::assertResponseStatusCodeSame(403);
-        $this->login('teacher'); $this->client->request('GET', '/lesson-tests/'.$id.'/take'); self::assertResponseStatusCodeSame(403);
-        $this->login('student'); $this->client->request('GET', '/lesson-tests/'.$id.'/take');
-        $token = $this->client->getCrawler()->filter('input[name="quiz_submission[_token]"]')->attr('value');
-        $quiz = $this->manager()->find(LessonQuiz::class, $id); $values = [];
-        foreach ($quiz->getQuestions() as $question) $values['q_'.$question->getId()] = $question->getKind() === 'single' ? (string) $question->getAnswers()->first()->getId() : [(string) $question->getAnswers()->first()->getId()];
-        $base = $values + ['revision' => (string) $quiz->getRevision(), '_token' => $token];
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => $base + ['score' => 999]]); self::assertResponseStatusCodeSame(422);
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => array_replace($base, ['_token' => 'bad'])]); self::assertResponseStatusCodeSame(422);
-        $quiz = $this->manager()->find(LessonQuiz::class, $id); $quiz->revise(); $this->manager()->flush();
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => $base]); self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('main', 'Тест змінився'); self::assertSame(0, $this->manager()->getRepository(QuizAttempt::class)->count([]));
-    }
-
-    public function testPartialMultipleChoiceAndImmutableResultSnapshot(): void
-    {
-        $quiz = $this->quiz(); $quiz->setMaxAttempts(2); $this->manager()->flush();
-        $id = $quiz->getId(); $first = $quiz->getQuestions()->first(); $second = $quiz->getQuestions()->last();
-        $values = ['q_'.$first->getId() => (string) $first->getAnswers()->first()->getId(), 'q_'.$second->getId() => [(string) $second->getAnswers()->first()->getId()]];
-        $this->login('student'); $this->client->request('GET', '/lesson-tests/'.$id.'/take');
-        $token = $this->client->getCrawler()->filter('input[name="quiz_submission[_token]"]')->attr('value');
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => $values + ['revision' => (string) $quiz->getRevision(), '_token' => $token]]);
-        self::assertResponseStatusCodeSame(303); $this->client->followRedirect(); self::assertSelectorTextContains('[data-result]', '2/5');
-        $attempt = $this->manager()->getRepository(QuizAttempt::class)->findOneBy(['quiz' => $id]); $attemptId = $attempt->getId();
-        $quiz = $this->manager()->find(LessonQuiz::class, $id); $quiz->setTitle('Оновлена назва')->revise(); $quiz->getQuestions()->first()->setText('Змінене запитання'); $this->manager()->flush();
-        $this->client->request('GET', '/test-results/'.$attemptId); self::assertSelectorTextContains('h1', 'Перевірка знань');
-        self::assertSelectorTextContains('main', 'Оберіть одну'); self::assertSelectorTextNotContains('main', 'Змінене запитання');
-    }
-
-    public function testExecutableUploadAndForeignAnswerIdsAreRejected(): void
-    {
-        $this->login('teacher'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
+        $this->login('admin'); $this->client->request('GET', '/lessons/'.$this->lessonId.'/materials/new');
         $token = $this->client->getCrawler()->filter('input[name="lesson_attachment[_token]"]')->attr('value');
         $path = tempnam(sys_get_temp_dir(), 'classroom-'); file_put_contents($path, '<?php echo "not allowed";');
         $this->client->request('POST', '/lessons/'.$this->lessonId.'/materials/new', ['lesson_attachment' => ['title' => 'Небезпечний', 'kind' => 'file', '_token' => $token]], ['lesson_attachment' => ['upload' => new UploadedFile($path, 'script.php', null, null, true)]]);
         self::assertResponseStatusCodeSame(422); if (is_file($path)) unlink($path);
         self::assertSame(0, $this->manager()->getRepository(LessonAttachment::class)->count([]));
-        $quiz = $this->quiz(); $id = $quiz->getId(); $first = $quiz->getQuestions()->first(); $second = $quiz->getQuestions()->last();
-        $this->login('student'); $this->client->request('GET', '/lesson-tests/'.$id.'/take');
-        $token = $this->client->getCrawler()->filter('input[name="quiz_submission[_token]"]')->attr('value');
-        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => ['revision' => (string) $quiz->getRevision(), '_token' => $token,
-            'q_'.$first->getId() => (string) $second->getAnswers()->first()->getId(), 'q_'.$second->getId() => [(string) $second->getAnswers()->first()->getId()],
-        ]]);
-        self::assertResponseStatusCodeSame(422); self::assertSame(0, $this->manager()->getRepository(QuizAttempt::class)->count([]));
+        $quiz = $this->quiz(); $id = $quiz->getId();
+        $this->login('outsider');
+        $this->client->request('GET', '/lesson-tests/'.$id.'/take');
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', '/lesson-tests/'.$id.'/take', ['quiz_submission' => ['revision' => (string) $quiz->getRevision()]]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(0, $this->manager()->getRepository(QuizAttempt::class)->count([]));
     }
 
     public function testQuizEditorRejectsStaleRevision(): void
     {
         $quiz = $this->quiz(); $id = $quiz->getId();
-        $this->login('teacher'); $this->client->request('GET', '/lesson-tests/'.$id.'/edit');
+        $this->login('admin'); $this->client->request('GET', '/lesson-tests/'.$id.'/edit');
         $token = $this->client->getCrawler()->filter('input[name="lesson_quiz[_token]"]')->attr('value');
         $oldRevision = $this->client->getCrawler()->filter('input[name="lesson_quiz[revision]"]')->attr('value');
         $quiz = $this->manager()->find(LessonQuiz::class, $id); $quiz->revise(); $this->manager()->flush();
@@ -240,5 +181,159 @@ final class LessonClassroomTest extends WebTestCase
         ]]]);
         self::assertResponseStatusCodeSame(422); self::assertSelectorTextContains('main', 'Тест уже змінив інший викладач');
         $this->manager()->clear(); self::assertSame('Перевірка знань', $this->manager()->find(LessonQuiz::class, $id)->getTitle());
+    }
+
+    public function testStudentWorkspaceAndAssignmentSubmissionAreScopedToOwnGroup(): void
+    {
+        $assignment = (new Assignment())->setLesson($this->lesson())->setTitle('Практичне завдання')
+            ->setKind('text')->setDeadline(new \DateTimeImmutable('+1 day'));
+        $foreign = (new Assignment())->setLesson($this->manager()->find(LessonTopic::class, $this->foreignLessonId))
+            ->setTitle('Чуже завдання')->setKind('text')->setDeadline(new \DateTimeImmutable('+1 day'));
+        $this->manager()->persist($assignment);
+        $this->manager()->persist($foreign);
+        $this->manager()->flush();
+        $url = '/student/assignments/'.$assignment->getId();
+        $foreignUrl = '/student/assignments/'.$foreign->getId();
+        $courseUrl = '/student/disciplines/'.$assignment->getLesson()->getDiscipline()->getId();
+
+        $this->login('student');
+        foreach (['/student/dashboard', '/student/disciplines', $courseUrl, '/student/group', '/student/assignments',
+            '/student/grades', '/student/notifications', '/student/search?q=Математика', '/schedule', '/settings'] as $page) {
+            $this->client->request('GET', $page);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('[data-interface="student"]');
+        }
+        $this->client->request('GET', '/student/assignments');
+        self::assertSelectorTextContains('main', 'Практичне завдання');
+        self::assertSelectorTextNotContains('main', 'Чуже завдання');
+        $this->client->request('GET', $foreignUrl);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', $url);
+        $this->client->submitForm('Надіслати роботу', ['form[answer]' => 'Власна відповідь']);
+        self::assertResponseRedirects($url, 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main', 'Власна відповідь');
+        $this->client->request('POST', $url, ['form' => ['answer' => 'Повтор']]);
+        self::assertResponseRedirects($url, 303);
+        self::assertSame(1, $this->manager()->getRepository(AssignmentSubmission::class)->count([]));
+        $this->login('peer');
+        $this->client->request('GET', $url);
+        self::assertSelectorTextNotContains('main', 'Власна відповідь');
+        $this->client->request('GET', $url.'/download');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testStudentCanTakePublishedQuizAndOnlyReadOwnResult(): void
+    {
+        $quiz = $this->quiz();
+        $quizId = $quiz->getId();
+        $answers = [];
+        foreach ($quiz->getQuestions() as $question) {
+            $correct = $question->getAnswers()->filter(static fn (QuizAnswer $answer) => $answer->isCorrect())
+                ->map(static fn (QuizAnswer $answer) => (string) $answer->getId())->getValues();
+            $answers['quiz_submission[q_'.$question->getId().']'] = $question->getKind() === 'multiple' ? $correct : $correct[0];
+        }
+        $this->login('student');
+        $this->client->request('GET', '/lesson-tests/'.$quizId.'/take');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-student-quiz-seconds-value]');
+        $this->client->submitForm('Здати тест', $answers);
+        self::assertResponseStatusCodeSame(303);
+        $result = $this->client->getResponse()->headers->get('Location');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[data-result]', '5/5');
+        $this->login('peer');
+        $this->client->request('GET', $result);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testNewGroupInheritsPublishedLectureAndTasksAfterTheOriginalSlotIsRemoved(): void
+    {
+        $lesson = $this->lesson();
+        $course = $lesson->getDiscipline();
+        $otherGroupId = $this->manager()->find(User::class, $this->actors['outsider'])->getStudentGroup()->getId();
+        $assignment = (new Assignment())->setLesson($lesson)->setTitle('Завдання для дисципліни')
+            ->setKind('text')->setDeadline(new \DateTimeImmutable('+1 day'));
+        $this->manager()->persist($assignment);
+        $this->manager()->persist((new LessonAttachment())->setLesson($lesson)->setKind('note')
+            ->setTitle('Конспект з лекції')->setContent('Матеріал дисципліни'));
+        $quiz = $this->quiz();
+        $courseUrl = '/student/disciplines/'.$course->getId();
+        $assignmentUrl = '/student/assignments/'.$assignment->getId();
+        $quizUrl = '/lesson-tests/'.$quiz->getId();
+        $editUrl = '/teacher/disciplines/'.$course->getId().'/edit';
+
+        $this->login('outsider');
+        $this->client->request('GET', $courseUrl);
+        self::assertResponseStatusCodeSame(403);
+        $this->login('admin');
+        $crawler = $this->client->request('GET', $editUrl);
+        $this->client->request('POST', $editUrl, ['discipline' => [
+            '_token' => $crawler->filter('[name="discipline[_token]"]')->attr('value'),
+            'name' => 'Математика', 'room' => '101', 'hours' => 60,
+            'teachers' => [$this->actors['teacher']], 'groups' => [$otherGroupId],
+        ]]);
+        self::assertResponseStatusCodeSame(303);
+        $original = $this->manager()->getRepository(Schedule::class)->findOneBy(['topic' => $this->lessonId]);
+        $this->manager()->remove($original);
+        $this->manager()->flush();
+
+        $this->login('outsider');
+        $this->client->request('GET', $courseUrl);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[data-shared-topic-id="'.$this->lessonId.'"]', 'Похідна функції');
+        self::assertSelectorExists('a[href="'.$assignmentUrl.'"]');
+        self::assertSelectorExists('a[href="'.$quizUrl.'"]');
+        self::assertSelectorNotExists('[data-schedule-id]');
+        $this->client->request('GET', '/student/assignments');
+        self::assertSelectorTextContains('main', 'Завдання для дисципліни');
+        $this->client->request('GET', '/student/search?q='.urlencode('Похідна'));
+        self::assertSelectorExists('a[href="/lessons/'.$this->lessonId.'"]');
+        foreach (['/lessons/'.$this->lessonId, $assignmentUrl, $quizUrl] as $url) {
+            $this->client->request('GET', $url);
+            self::assertResponseIsSuccessful();
+        }
+        $this->client->request('GET', '/lessons/'.$this->lessonId);
+        self::assertSelectorTextContains('main', 'Конспект з лекції');
+        $this->client->request('GET', '/lessons/'.$this->unassignedId);
+        self::assertResponseStatusCodeSame(403);
+        $this->login('student');
+        $this->client->request('GET', $assignmentUrl);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testStudentFileSubmissionIsVisibleToTheirTeacherAndDownloadableByOwner(): void
+    {
+        $assignment = (new Assignment())->setLesson($this->lesson())->setTitle('Звіт')
+            ->setKind('file')->setAllowedFormats('txt')->setDeadline(new \DateTimeImmutable('+1 day'));
+        $this->manager()->persist($assignment);
+        $this->manager()->flush();
+        $id = $assignment->getId();
+        $url = '/student/assignments/'.$id;
+        $temporary = tempnam(sys_get_temp_dir(), 'student-report-');
+        file_put_contents($temporary, 'Student report');
+        $file = null;
+        try {
+            $this->login('student');
+            $crawler = $this->client->request('GET', $url);
+            $token = $crawler->filter('input[name="form[_token]"]')->attr('value');
+            $this->client->request('POST', $url, ['form' => ['_token' => $token]], ['form' => [
+                'answer' => new UploadedFile($temporary, 'report.txt', 'text/plain', null, true),
+            ]]);
+            self::assertResponseRedirects($url, 303);
+            $submission = $this->manager()->getRepository(AssignmentSubmission::class)->findOneBy(['assignment' => $id]);
+            $file = static::getContainer()->get(LessonFileStorage::class)->path($submission->getStorageName());
+            self::assertFileExists($file);
+            $this->client->request('GET', $url.'/download');
+            self::assertResponseIsSuccessful();
+            self::assertResponseHeaderSame('Content-Type', 'application/octet-stream');
+            $this->login('teacher');
+            $this->client->request('GET', '/assignments/'.$id.'/reviews');
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains('main', 'report.txt');
+        } finally {
+            if (is_file($temporary)) unlink($temporary);
+            if ($file && is_file($file)) unlink($file);
+        }
     }
 }

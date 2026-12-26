@@ -1,20 +1,27 @@
-{% extends 'admin/layout.html.twig' %}
+{% extends 'layouts/authenticated.html.twig' %}
 {% block title %}Групи · College LMS{% endblock %}
-{% block admin_content %}
-    <h1>{{ is_granted('ROLE_ADMIN') ? 'Усі групи' : 'Мої групи' }}</h1>
-    <p data-ui="admin-description" class="mt-2 mb-6 text-slate-500">Груп: {{ total }}</p>
-    <p data-ui="admin-description" class="mt-2 mb-6 text-slate-500"><a data-ui="admin-button" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60" href="{{ path('app_curator_group_new') }}">Створити групу</a></p>
-    <div data-ui="admin-table-scroll" class="overflow-x-auto rounded-xl border border-slate-200 bg-white" role="region" aria-label="Групи" tabindex="0">
-        <table data-ui="admin-table" class="w-full border-collapse text-left text-sm [&_th]:whitespace-nowrap [&_th]:bg-slate-100 [&_th]:font-semibold [&_th]:p-4 [&_td]:p-4 [&_th]:border-b [&_td]:border-b [&_th]:border-slate-200 [&_td]:border-slate-200 [&_th]:align-top [&_td]:align-top [&_td]:min-w-[110px] [&_td]:wrap-anywhere [&_td:last-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-slate-50">
-            <thead><tr><th scope="col">ID</th><th scope="col">Група</th><th scope="col">Куратор</th><th scope="col">Дата створення</th></tr></thead>
-            <tbody>
+{% block workspace_content %}
+    <header class="mb-6"><h1 class="text-2xl font-bold tracking-tight">Групи</h1><p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ total }} груп {{ is_granted('ROLE_ADMIN') ? 'у коледжі' : 'у вашому кураторстві' }}</p></header>
+    <section aria-label="Список груп" class="flex flex-col gap-4" data-controller="groups">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div class="relative flex-1"><span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500 [&_svg]:size-4">{% include 'layouts/_menu_icon.html.twig' with {icon: 'search'} only %}</span><input class="search-input pl-9" type="search" placeholder="Пошук за назвою, спеціальністю або куратором" aria-label="Пошук груп" data-groups-target="query" data-action="input->groups#filter"></div>
+            {% if is_granted('ROLE_CURATOR') %}<a class="action-button action-create shrink-0 [&_svg]:size-4" href="{{ path('app_curator_group_new') }}" data-turbo-frame="entity-modal">{% include 'layouts/_menu_icon.html.twig' with {icon: 'plus'} only %}Нова група</a>{% endif %}
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-[#1F1F23] dark:bg-[#0F0F12]" data-groups-target="table"{% if not groups %} hidden{% endif %}>
+            <table class="groups-table"><caption class="sr-only">Групи коледжу</caption><thead><tr><th scope="col">Група</th><th class="hidden md:table-cell" scope="col">Спеціалізація</th><th scope="col">Куратор</th><th class="text-right" scope="col">Студенти</th><th class="hidden text-right lg:table-cell" scope="col">Дисципліни</th><th class="w-12" scope="col"><span class="sr-only">Дії</span></th></tr></thead><tbody>
                 {% for group in groups %}
-                    <tr><td>{{ group.id }}</td><td><a href="{{ path('app_curator_group_show', {id: group.id}) }}">{{ group.name }}</a></td><td>{{ group.curator.fullName }}</td><td>{{ group.createdAt|date('d.m.Y') }}</td></tr>
-                {% else %}
-                    <tr><td colspan="4" data-ui="admin-empty" class="px-4! py-12! text-center text-slate-500">Груп ще немає. Створіть першу групу.</td></tr>
+                    <tr data-group-id="{{ group.id }}" data-groups-target="row" data-search="{{ group.name }} {{ group.specialisationName }} {{ group.curatorName ?? '' }} {{ group.year ? group.year ~ ' курс' : '' }}">
+                        <td class="max-w-64"><a class="block truncate font-medium text-zinc-900 hover:underline dark:text-zinc-100" href="{{ path('app_curator_group_show', {id: group.id}) }}">{{ group.name }}</a><span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ group.year ? group.year ~ ' курс' : 'Курс не вказано' }}</span><span class="block truncate text-xs text-zinc-500 md:hidden dark:text-zinc-400">{{ group.specialisationName ?: 'Спеціалізація не вказано' }}</span></td>
+                        <td class="hidden max-w-72 truncate text-zinc-700 md:table-cell dark:text-zinc-300">{{ group.specialisationName ?: 'Не вказано' }}</td>
+                        <td class="max-w-56 truncate text-zinc-700 dark:text-zinc-300">{% if group.curatorName %}{{ group.curatorName }}{% else %}<span class="text-zinc-400 dark:text-zinc-500">Не призначено</span>{% endif %}</td>
+                        <td class="text-right text-zinc-900 tabular-nums dark:text-zinc-100">{{ group.studentsCount }}</td><td class="hidden text-right text-zinc-600 tabular-nums lg:table-cell dark:text-zinc-400">{{ group.disciplinesCount }}</td>
+                        <td>{% if is_granted('ROLE_CURATOR') %}<a class="action-button action-edit button-ghost button-icon" href="{{ path('app_curator_group_edit', {id: group.id}) }}" data-turbo-frame="entity-modal" aria-label="Редагувати групу {{ group.name }}" title="Редагувати групу {{ group.name }}">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a>{% endif %}</td>
+                    </tr>
                 {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% include 'curator/_pagination.html.twig' with {route: 'app_curator_groups'} %}
+            </tbody></table>
+        </div>
+        <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 px-4 py-14 text-center dark:border-[#1F1F23]" data-groups-target="empty"{% if groups %} hidden{% endif %}>
+            <span class="text-zinc-500 [&_svg]:size-6">{% include 'layouts/_menu_icon.html.twig' with {icon: 'search-empty'} only %}</span><p class="text-sm text-zinc-500 dark:text-zinc-400" role="status" data-groups-target="message">Груп ще немає. Створіть першу.</p><button type="button" class="group-search-reset" data-groups-target="reset" data-action="groups#reset" hidden>Скинути пошук</button>
+        </div>
+    </section>
 {% endblock %}

@@ -21,3 +21,4 @@
 ### Frontend build dependencies ###
 /node_modules/
 /storage/lesson-files/
+/storage/student-photos/

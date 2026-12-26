@@ -1,0 +1,6 @@
+{% extends 'ui/form_layout.html.twig' %}
+{% block title %}Додати лекцію · College LMS{% endblock %}
+{% block form_content %}
+<h1>Додати лекцію</h1><p class="mb-5 text-sm text-zinc-500">{{ discipline.name }} · Оберіть вільне заняття з розкладу.</p>
+{{ form_start(topicForm, {attr: {'data-reload-after-create': 'true'}}) }}{{ form_errors(topicForm) }}{{ form_row(topicForm.name) }}{{ form_row(topicForm.schedule) }}{{ form_row(topicForm.kind) }}<button class="button" type="submit">Додати лекцію</button>{{ form_end(topicForm) }}
+{% endblock %}

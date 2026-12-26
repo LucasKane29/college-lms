@@ -1,11 +1,7 @@
-{% extends 'admin/layout.html.twig' %}
+{% extends 'ui/form_layout.html.twig' %}
 {% block title %}Матеріал заняття · College LMS{% endblock %}
-{% block admin_content %}
-    <a href="{{ path('app_lesson_show', {id: lesson.id}) }}">← {{ lesson.name }}</a>
-    <h1>{{ material.id ? 'Редагування матеріалу' : 'Новий матеріал' }}</h1>
-    <p class="my-4 text-slate-500">Для конспекту введіть текст, для посилання — URL, для файлу — завантажте документ.</p>
-    {% if material.originalName %}<p class="mb-4 text-sm">Поточний файл: {{ material.originalName }}</p>{% endif %}
-    <div class="max-w-3xl rounded-xl border border-slate-200 bg-white p-6">
-        {{ form_start(materialForm) }}{{ form_widget(materialForm) }}<button class="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700" type="submit">Зберегти матеріал</button>{{ form_end(materialForm) }}
-    </div>
+{% block form_content %}
+<h1>{{ material.id ? 'Редагувати матеріал' : 'Додати матеріал' }}</h1><p class="mb-5 text-sm text-zinc-500">{{ lesson.name }}</p>
+{{ form_start(materialForm, {attr: {'data-reload-after-create': material.id ? 'false' : 'true', 'data-controller': 'material-fields'}}) }}{{ form_errors(materialForm) }}{{ form_row(materialForm.title) }}{{ form_row(materialForm.kind, {attr: {'data-material-fields-target': 'kind', 'data-action': 'material-fields#update'}}) }}
+<div data-material-fields-target="section" data-kind="file">{% if material.originalName %}<p class="mb-3 text-xs text-zinc-500">Поточний файл: {{ material.originalName }}</p>{% endif %}{{ form_row(materialForm.upload) }}</div><div data-material-fields-target="section" data-kind="link">{{ form_row(materialForm.url) }}</div><div data-material-fields-target="section" data-kind="note">{{ form_row(materialForm.content) }}</div><button class="button" type="submit">Зберегти матеріал</button>{{ form_end(materialForm) }}
 {% endblock %}

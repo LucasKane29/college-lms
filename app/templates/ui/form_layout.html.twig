@@ -1,0 +1,18 @@
+{% extends 'admin/layout.html.twig' %}
+{% block admin_content %}
+    {% if app.request.headers.get('Turbo-Frame') == 'entity-modal' %}
+        <turbo-frame id="entity-modal">
+            <dialog open class="entity-dialog {% block dialog_class %}{% endblock %}" aria-label="{{ block('title')|striptags }}" data-controller="modal" data-action="cancel->modal#cancel click->modal#backdrop">
+                {% block dialog_close %}
+                <div class="mb-2 flex justify-end">
+                    <button type="button" class="icon-button shrink-0" aria-label="Закрити діалог" data-action="modal#cancel">✕</button>
+                </div>
+                {% endblock %}
+                {{ block('form_content') }}
+            </dialog>
+        </turbo-frame>
+    {% else %}
+        {{ block('form_content') }}
+    {% endif %}
+{% endblock %}
+{% block form_content %}{% endblock %}

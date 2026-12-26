@@ -1,0 +1,29 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Налаштування · College LMS{% endblock %}
+{% block workspace_content %}
+    <div class="page-heading"><div><h1>Налаштування</h1><p>Особисті дані та безпека облікового запису</p></div></div>
+    <section data-controller="tabs" class="max-w-3xl">
+        <div class="tabs" role="tablist" aria-label="Налаштування облікового запису">
+            <button id="profile-tab" class="tab" type="button" role="tab" aria-controls="profile-panel" aria-selected="{{ passwordTab ? 'false' : 'true' }}" data-tabs-target="tab" data-action="tabs#show keydown->tabs#navigate">Особисті дані</button>
+            <button id="password-tab" class="tab" type="button" role="tab" aria-controls="password-panel" aria-selected="{{ passwordTab ? 'true' : 'false' }}" data-tabs-target="tab" data-action="tabs#show keydown->tabs#navigate">Безпека</button>
+        </div>
+        <div id="profile-panel" class="panel" role="tabpanel" aria-labelledby="profile-tab" data-tabs-target="panel"{% if passwordTab %} hidden{% endif %}>
+            <h2 class="panel-title">Особисті дані</h2>
+            <div class="mb-6 flex items-center gap-4"><span class="avatar size-14 text-xl">{{ app.user.fullName|slice(0, 1)|upper }}</span><div><strong class="text-sm">{{ app.user.fullName }}</strong><p class="text-xs text-zinc-500 dark:text-zinc-400">{{ app.user.role.label() }}</p></div></div>
+            <p class="mb-6 text-sm text-zinc-500 dark:text-zinc-400">Електронна пошта: {{ app.user.email }}</p>
+            {{ form_start(profileForm, {attr: {class: 'space-y-5'}}) }}{{ form_errors(profileForm) }}
+                {{ form_row(profileForm.fullName) }}{{ form_row(profileForm.phoneNumber) }}{{ form_row(profileForm.birthDate) }}
+                <button class="action-button action-edit" type="submit" data-turbo-submits-with="Зберігаємо…">Зберегти зміни</button>
+            {{ form_end(profileForm) }}
+        </div>
+        <div id="password-panel" class="panel" role="tabpanel" aria-labelledby="password-tab" data-tabs-target="panel"{% if not passwordTab %} hidden{% endif %}>
+            <h2 class="panel-title">Зміна пароля</h2><p class="mb-6 text-sm text-zinc-500 dark:text-zinc-400">Використовуйте унікальний пароль від 8 до 72 символів.</p>
+            {{ form_start(passwordForm, {attr: {class: 'space-y-5'}}) }}{{ form_errors(passwordForm) }}
+                {% include 'security/_field.html.twig' with {field: passwordForm.currentPassword} %}
+                {% include 'security/_field.html.twig' with {field: passwordForm.newPassword.first} %}
+                {% include 'security/_field.html.twig' with {field: passwordForm.newPassword.second} %}
+                <button class="action-button action-edit" type="submit" data-turbo-submits-with="Зберігаємо…">Змінити пароль</button>
+            {{ form_end(passwordForm) }}
+        </div>
+    </section>
+{% endblock %}

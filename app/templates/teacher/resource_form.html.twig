@@ -1,0 +1,11 @@
+{% extends 'ui/form_layout.html.twig' %}
+{% block title %}Ресурси дисципліни · College LMS{% endblock %}
+{% block form_content %}
+<h1>{{ resource == 'video' ? 'Відеоконференція' : 'Література' }}</h1>
+{{ form_start(resourceForm) }}{{ form_errors(resourceForm) }}
+{% if resource == 'video' %}{{ form_row(resourceForm.videoConferenceUrl) }}{% else %}
+{% set prototype %}<div data-collection-item class="mb-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">{{ form_row(resourceForm.literature.vars.prototype.title) }}{{ form_row(resourceForm.literature.vars.prototype.url) }}<button type="button" class="action-button action-delete" data-action="form-collection#remove">Видалити</button></div>{% endset %}
+<div data-controller="form-collection" data-form-collection-placeholder-value="__name__" data-form-collection-prototype-value="{{ prototype|e('html_attr') }}" data-form-collection-index-value="{{ resourceForm.literature|length }}">
+<div data-form-collection-target="list">{% for item in resourceForm.literature %}<div data-collection-item class="mb-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">{{ form_row(item.title) }}{{ form_row(item.url) }}<button type="button" class="action-button action-delete" data-action="form-collection#remove">Видалити</button></div>{% endfor %}</div><button type="button" class="button button-secondary mb-5" data-action="form-collection#add">Додати джерело</button></div>{% do resourceForm.literature.setRendered %}
+{% endif %}<div><button class="button" type="submit">Зберегти</button></div>{{ form_end(resourceForm) }}
+{% endblock %}

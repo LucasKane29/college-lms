@@ -1,10 +1,10 @@
-{% use 'form_div_layout.html.twig' with widget_attributes as base_widget_attributes, form_label as base_form_label, form_row as base_form_row, form_errors as base_form_errors, form_help as base_form_help %}
+{% use 'form_div_layout.html.twig' with widget_attributes as base_widget_attributes, form_label as base_form_label, form_row as base_form_row, form_errors as base_form_errors, form_help as base_form_help, date_widget as base_date_widget, datetime_widget as base_datetime_widget, time_widget as base_time_widget %}
 
 {% block widget_attributes %}
     {% set checkable = 'checkbox' in block_prefixes or 'radio' in block_prefixes %}
     {% set control_class = checkable
-        ? 'size-5 shrink-0 rounded border-slate-300 align-middle accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
-        : 'block w-full min-w-0 min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 shadow-xs outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 aria-invalid:border-red-500 disabled:cursor-not-allowed disabled:bg-slate-100' %}
+        ? 'size-5 shrink-0 rounded border-zinc-300 align-middle accent-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-600'
+        : 'block w-full min-w-0 min-h-10 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-[#0F0F12] dark:text-zinc-100 shadow-xs outline-none transition focus:border-zinc-600 focus:ring-4 focus:ring-zinc-600/10 aria-invalid:border-red-500 disabled:cursor-not-allowed disabled:bg-zinc-100' %}
     {% set attr = attr|merge({class: (control_class ~ ' ' ~ attr.class|default(''))|trim}) %}
     {% if errors|length %}{% set attr = attr|merge({'aria-invalid': 'true', 'aria-describedby': (attr['aria-describedby']|default('') ~ ' ' ~ id ~ '_errors')|trim}) %}{% endif %}
     {{ block('base_widget_attributes') }}
@@ -12,7 +12,7 @@
 
 {% block form_label %}
     {% set checkable = 'checkbox' in block_prefixes or 'radio' in block_prefixes %}
-    {% set label_attr = label_attr|merge({class: ((checkable ? 'inline' : 'block') ~ ' text-sm font-semibold text-slate-700 ' ~ label_attr.class|default(''))|trim}) %}
+    {% set label_attr = label_attr|merge({class: ((checkable ? 'inline' : 'block') ~ ' text-sm font-medium text-zinc-700 dark:text-zinc-300 ' ~ label_attr.class|default(''))|trim}) %}
     {{ block('base_form_label') }}
 {% endblock %}
 
@@ -37,12 +37,34 @@
 {% endblock %}
 
 {% block form_help %}
-    {% set help_attr = help_attr|merge({class: ('mt-1 text-xs leading-5 text-slate-500 ' ~ help_attr.class|default(''))|trim}) %}
+    {% set help_attr = help_attr|merge({class: ('mt-1 text-xs leading-5 text-zinc-500 ' ~ help_attr.class|default(''))|trim}) %}
     {{ block('base_form_help') }}
 {% endblock %}
 
-{% block localized_date_widget %}
-    <div data-ui="datepicker-field" class="block w-full" data-controller="datepicker">
-        {{ block('date_widget') }}
-    </div>
+{% block date_widget %}
+    {% set picker_widget = 'base_date_widget' %}
+    {% set picker_mode = 'date' %}
+    {{ block('localized_picker_widget') }}
+{% endblock %}
+
+{% block datetime_widget %}
+    {% set picker_widget = 'base_datetime_widget' %}
+    {% set picker_mode = 'datetime' %}
+    {{ block('localized_picker_widget') }}
+{% endblock %}
+
+{% block time_widget %}
+    {% set picker_widget = 'base_time_widget' %}
+    {% set picker_mode = 'time' %}
+    {{ block('localized_picker_widget') }}
+{% endblock %}
+
+{% block localized_picker_widget %}
+    {% if widget == 'single_text' and type|default('') in ['date', 'datetime-local', 'time'] %}
+        {% set attr = attr|merge({lang: 'uk'}) %}
+        {% set control %}{{ block(picker_widget) }}{% endset %}
+        {% include 'form/_datepicker.html.twig' with {control: control, mode: picker_mode, seconds: with_seconds|default(false)} only %}
+    {% else %}
+        {{ block(picker_widget) }}
+    {% endif %}
 {% endblock %}

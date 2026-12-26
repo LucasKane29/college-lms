@@ -1,78 +1,71 @@
 {% extends 'base.html.twig' %}
 {% block body %}
-    {% set roleMenus = {
-        ROLE_STUDENT: [
-            {label: 'Заняття', route: 'app_lessons', icon: 'book'},
-            {label: 'Моя група', route: 'app_student_group', icon: 'group'},
-            {label: 'Мої дисципліни', route: 'app_student_disciplines', icon: 'book'},
-            {label: 'Мої викладачі', route: 'app_student_teachers', icon: 'teacher'}
-        ],
-        ROLE_TEACHER: [
-            {label: 'Заняття', route: 'app_lessons', icon: 'book'},
-            {label: 'Розклад', route: 'app_schedule', icon: 'book'},
-            {label: 'Мої групи', route: 'app_teacher_groups', icon: 'group'},
-            {label: 'Мої дисципліни', route: 'app_teacher_disciplines', icon: 'book'}
-        ],
-        ROLE_CURATOR: [
-            {label: 'Мої групи', route: 'app_curator_groups', icon: 'group'},
-            {label: 'Усі студенти', route: 'app_curator_students', icon: 'users'}
-        ],
-        ROLE_HEAD_TEACHER: [
-            {label: 'Заняття', route: 'app_lessons', icon: 'book'},
-            {label: 'Розклад', route: 'app_schedule', icon: 'book'},
-            {label: 'Дисципліни', route: 'app_teacher_disciplines', icon: 'book'}
-        ],
-        ROLE_DIRECTOR: [
-            {label: 'Розклад', route: 'app_schedule', icon: 'book'}
-        ],
-        ROLE_ADMIN: [
-            {label: 'Заняття', route: 'app_lessons', icon: 'book'},
-            {label: 'Розклад', route: 'app_schedule', icon: 'book'},
-            {label: 'Користувачі', route: 'app_admin_users', icon: 'users'},
-            {label: 'Групи', route: 'app_curator_groups', icon: 'group'},
-            {label: 'Усі студенти', route: 'app_curator_students', icon: 'teacher'},
-            {label: 'Дисципліни', route: 'app_teacher_disciplines', icon: 'book'}
-        ]
-    } %}
-    {% set menu = [{label: 'Мій кабінет', route: 'app_account', icon: 'home'}]|merge(roleMenus[app.user.role.value] ?? []) %}
+    {% set teacherInterface = app.user and app.user.role.value == 'ROLE_TEACHER' %}
+    {% set studentInterface = app.user and app.user.role.value == 'ROLE_STUDENT' %}
+    {% if is_granted('ROLE_ADMINISTRATION') or teacherInterface or studentInterface %}
+    {% set workspaceRole = studentInterface ? 'student' : (teacherInterface ? 'teacher' : 'administration') %}
+    {% set homeRoute = studentInterface ? 'app_student_dashboard' : (teacherInterface ? 'app_teacher_dashboard' : 'app_dashboard') %}
+    {% set menu = studentInterface ? [
+        {label: 'Головна', route: 'app_student_dashboard', icon: 'home'},
+        {label: 'Мої дисципліни', route: 'app_student_disciplines', icon: 'book'},
+        {label: 'Розклад', route: 'app_schedule', icon: 'calendar'},
+        {label: 'Моя група', route: 'app_student_group', icon: 'people'},
+        {label: 'Завдання', route: 'app_student_assignments', icon: 'clipboard-list'},
+        {label: 'Оцінки', route: 'app_student_grades', icon: 'trend'},
+        {label: 'Сповіщення', route: 'app_student_notifications', icon: 'megaphone'}
+    ] : (teacherInterface ? [{label: 'Головна', route: 'app_teacher_dashboard', icon: 'home'}, {label: 'Мої дисципліни', route: 'app_teacher_disciplines', icon: 'book'}, {label: 'Розклад', route: 'app_schedule', icon: 'calendar'}] : [
+        {label: 'Головна', route: 'app_dashboard', icon: 'home'},
+        {label: 'Дисципліни', route: 'app_teacher_disciplines', icon: 'book'},
+        {label: 'Групи', route: 'app_curator_groups', icon: 'group'},
+        {label: 'Спеціалізації', route: 'app_specialisations', icon: 'layers'},
+        {label: 'Викладачі', route: 'app_teachers', icon: 'people'},
+        {label: 'Студенти', route: 'app_curator_students', icon: 'graduation'},
+        {label: 'Розклад', route: 'app_schedule', icon: 'calendar'}
+    ]) %}
     {% set currentRoute = app.request.attributes.get('_route') %}
-    <a href="#main-content" data-ui="workspace-skip" class="sr-only text-blue-600 focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-white focus:p-3">Перейти до вмісту</a>
-    <div data-ui="workspace" class="group/sidebar grid min-h-screen grid-cols-[76px_minmax(0,1fr)] transition-[grid-template-columns] duration-200 min-[701px]:grid-cols-[264px_minmax(0,1fr)] min-[701px]:data-[collapsed=true]:grid-cols-[76px_minmax(0,1fr)] motion-reduce:transition-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-3 [&_:focus-visible]:outline-blue-400" data-controller="sidebar">
-        <nav id="workspace-navigation" data-ui="workspace-navigation" class="sticky top-0 flex h-dvh flex-col overflow-y-auto bg-slate-900 px-3 py-4 text-slate-300 max-[700px]:group-data-[collapsed=false]/sidebar:fixed max-[700px]:group-data-[collapsed=false]/sidebar:inset-y-0 max-[700px]:group-data-[collapsed=false]/sidebar:left-0 max-[700px]:group-data-[collapsed=false]/sidebar:z-40 max-[700px]:group-data-[collapsed=false]/sidebar:w-[min(280px,calc(100vw-2rem))] max-[700px]:group-data-[collapsed=false]/sidebar:shadow-2xl" aria-label="Головне меню">
-            <div data-ui="workspace-navigation-header" class="mb-6 flex min-h-13 items-center gap-3">
-                <button type="button" data-ui="workspace-toggle" class="flex h-11 w-13 shrink-0 items-center justify-center rounded-lg text-white hover:bg-slate-800" data-action="sidebar#toggle" data-sidebar-target="toggle" aria-controls="workspace-menu" aria-expanded="true" aria-label="Згорнути меню" title="Згорнути меню">
-                    {% include 'layouts/_menu_icon.html.twig' with {icon: 'menu'} only %}
-                </button>
-                <a href="{{ path('app_account') }}" data-ui="workspace-brand workspace-label" class="whitespace-nowrap text-lg font-semibold text-white min-w-0 group-data-[collapsed=true]/sidebar:hidden">College LMS</a>
-            </div>
-            <ul id="workspace-menu" data-ui="workspace-menu" class="grid list-none gap-1.5">
+    {% set pageTitle = block('title')|striptags|split(' · ')|first %}
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-white focus:p-3 dark:focus:bg-[#0F0F12]">Перейти до вмісту</a>
+    <div data-ui="workspace {{ workspaceRole }}-workspace" data-interface="{{ workspaceRole }}" class="workspace min-h-screen" data-controller="navigation" data-action="keydown.esc@window->navigation#close turbo:before-cache@document->navigation#close">
+        <button type="button" class="mobile-menu" data-action="navigation#toggle" data-navigation-target="toggle" aria-controls="workspace-navigation" aria-expanded="false" aria-label="Відкрити меню">{% include 'layouts/_menu_icon.html.twig' with {icon: 'menu'} only %}</button>
+        <button type="button" class="navigation-overlay" data-navigation-target="overlay" data-action="navigation#close" aria-label="Закрити меню" hidden></button>
+        <nav id="workspace-navigation" class="workspace-sidebar" data-ui="workspace-navigation" aria-label="Головне меню">
+            <a href="{{ path(homeRoute) }}" class="workspace-brand">
+                <span class="brand-icon">{% include 'layouts/_menu_icon.html.twig' with {icon: 'graduation'} only %}</span>
+                <span><strong>Електронний кабінет</strong><small>{{ studentInterface ? 'Кабінет студента' : (teacherInterface ? 'Кабінет викладача' : 'Кабінет адміністрації') }}</small></span>
+            </a>
+            <div class="sidebar-section">{{ studentInterface ? 'Навчання' : 'Викладання' }}</div>
+            <ul id="workspace-menu" data-ui="workspace-menu" class="workspace-menu">
                 {% for item in menu %}
-                    {% set active = currentRoute == item.route or (item.route == 'app_lessons' and currentRoute starts with 'app_lesson_') or (item.route == 'app_admin_users' and currentRoute == 'app_admin_user_role') or (item.route == 'app_curator_groups' and currentRoute in ['app_curator_group_new', 'app_curator_group_show']) or (item.route == 'app_curator_students' and currentRoute == 'app_curator_student_assign') or (item.route == 'app_teacher_disciplines' and currentRoute in ['app_teacher_discipline_new', 'app_teacher_discipline_show', 'app_teacher_discipline_edit']) %}
-                    <li>
-                        <a href="{{ path(item.route) }}" data-ui="workspace-menu-link" class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm leading-normal text-slate-300 hover:bg-slate-800 hover:text-white aria-[current]:bg-blue-600 aria-[current]:text-white" title="{{ item.label }}" aria-label="{{ item.label }}"{% if active %} aria-current="{{ currentRoute == item.route ? 'page' : 'location' }}"{% endif %}>
-                            {% include 'layouts/_menu_icon.html.twig' with {icon: item.icon} only %}
-                            <span data-ui="workspace-label" class="min-w-0 group-data-[collapsed=true]/sidebar:hidden">{{ item.label }}</span>
-                        </a>
-                    </li>
+                    {% set active = currentRoute == item.route or (item.route == 'app_lessons' and currentRoute starts with 'app_lesson_') or (item.route == 'app_admin_users' and currentRoute starts with 'app_admin_user_') or (item.route == 'app_curator_groups' and currentRoute starts with 'app_curator_group_') or (item.route == 'app_curator_students' and currentRoute == 'app_curator_student_assign') or (item.route == 'app_teacher_disciplines' and currentRoute starts with 'app_teacher_discipline_') or (item.route == 'app_schedule' and currentRoute starts with 'app_schedule_') or (teacherInterface and item.route == 'app_teacher_disciplines' and (currentRoute starts with 'app_lesson_' or currentRoute starts with 'app_assignment' or currentRoute starts with 'app_submission' or currentRoute == 'app_teacher_resource_edit')) or (item.route == 'app_specialisations' and currentRoute starts with 'app_specialisation_') %}
+                    {% set active = active or (item.route == 'app_student_disciplines' and (currentRoute == 'app_student_course' or currentRoute == 'app_lesson_show')) or (item.route == 'app_student_assignments' and (currentRoute == 'app_student_assignment' or currentRoute starts with 'app_lesson_quiz_')) %}
+                    <li><a href="{{ path(item.route) }}" data-ui="workspace-menu-link" class="workspace-link"{% if active %} aria-current="{{ currentRoute == item.route ? 'page' : 'location' }}"{% endif %}>{% include 'layouts/_menu_icon.html.twig' with {icon: item.icon} only %}<span>{{ item.label }}</span></a></li>
                 {% endfor %}
             </ul>
-            <div data-ui="workspace-navigation-footer" class="mt-auto pt-6">
-                <p data-ui="workspace-label workspace-role" class="min-w-0 group-data-[collapsed=true]/sidebar:hidden px-3.5 py-3 text-xs text-slate-400">{{ app.user.role.label() }}</p>
-                <form action="{{ path('app_logout') }}" method="post">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('sign_out') }}">
-                    <button type="submit" data-ui="workspace-menu-link" class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm leading-normal text-slate-300 hover:bg-slate-800 hover:text-white aria-[current]:bg-blue-600 aria-[current]:text-white" title="Вийти з облікового запису" aria-label="Вийти з облікового запису">
-                        {% include 'layouts/_menu_icon.html.twig' with {icon: 'logout'} only %}
-                        <span data-ui="workspace-label" class="min-w-0 group-data-[collapsed=true]/sidebar:hidden">Вийти з облікового запису</span>
-                    </button>
-                </form>
-            </div>
+            <div class="sidebar-section">Акаунт</div>
+            <ul class="workspace-menu"><li><a href="{{ path('app_settings') }}" class="workspace-link"{% if currentRoute == 'app_settings' %} aria-current="page"{% endif %}>{% include 'layouts/_menu_icon.html.twig' with {icon: 'settings'} only %}Налаштування</a></li></ul>
+            {% if is_granted('ROLE_ADMIN') %}<ul class="workspace-menu mt-1"><li><a href="{{ path('app_admin_users') }}" class="workspace-link"{% if currentRoute starts with 'app_admin_user' %} aria-current="page"{% endif %}>{% include 'layouts/_menu_icon.html.twig' with {icon: 'users'} only %}Користувачі</a></li></ul>{% endif %}
+            <div class="sidebar-footer"><span class="text-xs text-zinc-500 dark:text-zinc-400">Коледж · Навчальна платформа</span></div>
         </nav>
-        <div data-ui="workspace-content" class="col-start-2 min-w-0">
-            <header data-ui="workspace-header" class="flex min-h-18 flex-wrap items-center justify-end gap-x-5 gap-y-2 border-b border-slate-200 bg-white p-4 text-sm sm:px-8 [&_span:last-child]:text-slate-500"><span>{{ app.user.fullName }}</span><span>{{ app.user.role.label() }}</span></header>
-            <main id="main-content" data-ui="workspace-main" class="mx-auto w-full max-w-[1480px] px-3 py-5 min-[701px]:p-8">
-                {% for message in app.flashes('success') %}<div role="status" data-ui="workspace-notice" class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">{{ message }}</div>{% endfor %}
+        <div class="workspace-content {{ teacherInterface ? 'bg-white dark:bg-[#0F0F12]' : '' }}" data-ui="workspace-content">
+            <header class="workspace-header" data-ui="workspace-header">
+                <div class="breadcrumb"><a href="{{ path(homeRoute) }}">ЛМС</a><span aria-hidden="true">›</span><span>{{ pageTitle }}</span></div>
+                <div class="ml-auto flex items-center gap-3">
+                    {% if studentInterface %}<form action="{{ path('app_student_search') }}" method="get" role="search" class="hidden sm:block"><input type="search" name="q" aria-label="Пошук у кабінеті" placeholder="Пошук у кабінеті" maxlength="150" class="search-input w-40 lg:w-60" value="{{ currentRoute == 'app_student_search' ? app.request.query.get('q') : '' }}"></form><a class="icon-button sm:hidden" href="{{ path('app_student_search') }}" aria-label="Пошук">{% include 'layouts/_menu_icon.html.twig' with {icon: 'search'} only %}</a>{% endif %}
+                    <button type="button" class="icon-button" data-theme-target="button" data-action="theme#toggle" aria-label="Увімкнути темну тему" aria-pressed="false">{% include 'layouts/_menu_icon.html.twig' with {icon: 'theme'} only %}</button>
+                    <details class="profile-menu" data-controller="profile-menu" data-action="keydown.esc->profile-menu#close click@window->profile-menu#outside">
+                        <summary aria-label="Меню профілю"><span class="avatar">{{ app.user.fullName|slice(0, 1)|upper }}</span></summary>
+                        <div class="profile-popover"><strong>{{ app.user.fullName }}</strong><span class="text-xs text-zinc-500 dark:text-zinc-400">{{ app.user.email }}</span><span class="text-xs text-zinc-500 dark:text-zinc-400">{{ app.user.role.label() }}</span><hr class="my-2 border-zinc-200 dark:border-zinc-800"><a href="{{ path('app_settings') }}">Налаштування профілю</a>
+                            <form action="{{ path('app_logout') }}" method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token('sign_out') }}"><button type="submit" class="text-left text-sm text-red-600">Вийти з облікового запису</button></form>
+                        </div>
+                    </details>
+                </div>
+            </header>
+            <main id="main-content" data-ui="workspace-main" class="mx-auto w-full max-w-[1600px] {{ teacherInterface ? 'p-6' : 'p-4 sm:p-6' }}">
+                {% for type in ['success', 'error'] %}{% for message in app.flashes(type) %}<div role="{{ type == 'success' ? 'status' : 'alert' }}" class="notice mb-6 rounded-lg border p-4 text-sm {{ type == 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800' }}">{{ message }}</div>{% endfor %}{% endfor %}
                 {% block workspace_content %}{% endblock %}
+                <turbo-frame id="entity-modal" data-controller="frame-modal" data-action="turbo:frame-missing->frame-modal#visit"></turbo-frame>
             </main>
         </div>
     </div>
+    {% else %}{% include 'workspace/_pending.html.twig' %}{% endif %}
 {% endblock %}

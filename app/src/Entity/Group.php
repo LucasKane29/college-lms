@@ -11,6 +11,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: GroupRepository::class)]
 #[ORM\Table(name: '`groups`')]
 #[ORM\Index(name: 'IDX_GROUP_CURATOR', columns: ['curator_id'])]
+#[ORM\Index(name: 'IDX_GROUP_SPECIALISATION', columns: ['specialisation_id'])]
 class Group
 {
     #[ORM\Id]
@@ -23,8 +24,22 @@ class Group
     #[Assert\Length(max: 100, maxMessage: 'Назва групи має містити до {{ limit }} символів.')]
     private string $name = '';
 
+    #[ORM\ManyToOne(inversedBy: 'groups')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'RESTRICT')]
+    #[Assert\NotNull(message: 'Оберіть спеціалізацію.', groups: ['group_details'])]
+    private ?Specialisation $specialisation = null;
+
+    #[ORM\Column(nullable: true)]
+    #[Assert\NotNull(message: 'Оберіть курс.', groups: ['group_details'])]
+    #[Assert\Range(min: 1, max: 4, notInRangeMessage: 'Курс має бути від 1 до 4.')]
+    private ?int $year = null;
+
+    #[ORM\Column(options: ['default' => 12])]
+    #[Assert\Choice(choices: [5, 12], message: 'Оберіть 12-бальну або 5-бальну систему оцінювання.')]
+    private int $gradingScale = 12;
+
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'RESTRICT')]
     private ?User $curator = null;
 
     /** @var Collection<int, User> */
@@ -67,12 +82,27 @@ class Group
         return $this->curator;
     }
 
-    public function setCurator(User $curator): static
+    public function setCurator(?User $curator): static
     {
         $this->curator = $curator;
 
         return $this;
     }
+
+    public function getSpecialisation(): ?Specialisation { return $this->specialisation; }
+    public function setSpecialisation(?Specialisation $specialisation): static
+    {
+        if ($this->specialisation === $specialisation) return $this;
+        $previous = $this->specialisation;
+        $this->specialisation = $specialisation;
+        $previous?->removeGroup($this);
+        $specialisation?->addGroup($this);
+        return $this;
+    }
+    public function getYear(): ?int { return $this->year; }
+    public function setYear(?int $year): static { $this->year = $year; return $this; }
+    public function getGradingScale(): int { return $this->gradingScale; }
+    public function setGradingScale(int $gradingScale): static { $this->gradingScale = $gradingScale; return $this; }
 
     public function getCreatedAt(): \DateTimeImmutable
     {

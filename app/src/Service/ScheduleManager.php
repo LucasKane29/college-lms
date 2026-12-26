@@ -64,6 +64,16 @@ final class ScheduleManager
             return false;
         }
 
+        return $this->manager->wrapInTransaction(function () use ($lesson, $topic, $teacher): bool {
+            $assigned = $this->writeTopic($lesson, $topic, $teacher);
+            if ($assigned) $topic?->publish();
+
+            return $assigned;
+        });
+    }
+
+    private function writeTopic(Schedule $lesson, ?LessonTopic $topic, User $teacher): bool
+    {
         $changed = $this->manager->createQueryBuilder()->update(Schedule::class, 's')->set('s.topic', ':topic')
             ->where('s.id = :id')->andWhere('s.discipline = :discipline')
             ->andWhere('s.discipline IN (SELECT d.id FROM App\Entity\Discipline d WHERE :teacher MEMBER OF d.teachers)')
@@ -112,8 +122,8 @@ final class ScheduleManager
         return null;
     }
 
-    /** @return array{lessons: list<Schedule>, total: int, page: int, pages: int} */
-    public function disciplinePage(Discipline $discipline, int $page): array
+    /** @return array{lessons: list<Schedule>, total: int, page: int, pages: int, studentsCount: int} */
+    public function disciplinePage(Discipline $discipline, int $page, bool $namedOnly = false): array
     {
         $query = $this->manager->createQueryBuilder()->select('s', 'g', 'p')->from(Schedule::class, 's')
             ->join('s.group', 'g')->join('s.pair', 'p')->leftJoin('s.topic', 'topic')->addSelect('topic');
@@ -121,6 +131,7 @@ final class ScheduleManager
         $query->where('s.discipline = :discipline')
             ->andWhere('g.id IN (:groups)')->setParameter('discipline', $discipline)
             ->setParameter('groups', $discipline->getGroups()->map(static fn (Group $group) => $group->getId())->toArray() ?: [0]);
+        if ($namedOnly) $query->andWhere('s.topic IS NOT NULL');
         $total = (int) (clone $query)->select('COUNT(s.id)')->getQuery()->getSingleScalarResult();
         $pages = max(1, (int) ceil($total / 20));
         $page = min($pages, max(1, $page));
@@ -128,7 +139,11 @@ final class ScheduleManager
             ->addOrderBy('g.name', 'ASC')->addOrderBy('s.id', 'ASC')
             ->setFirstResult(($page - 1) * 20)->setMaxResults(20)->getQuery()->getResult();
 
-        return compact('lessons', 'total', 'page', 'pages');
+        $studentsCount = (int) $this->manager->createQueryBuilder()->select('COUNT(u.id)')->from(User::class, 'u')
+            ->where('u.studentGroup IN (:groups)')->setParameter('groups', $discipline->getGroups()->map(static fn (Group $group) => $group->getId())->toArray() ?: [0])
+            ->getQuery()->getSingleScalarResult();
+
+        return compact('lessons', 'total', 'page', 'pages', 'studentsCount');
     }
 
     public function pairError(Pair $pair): ?string
@@ -139,7 +154,7 @@ final class ScheduleManager
                 $start = 'get'.$type.'Start';
                 $end = 'get'.$type.'End';
                 if ($pair->$start()->format('H:i') < $other->$end()->format('H:i') && $pair->$end()->format('H:i') > $other->$start()->format('H:i')) {
-                    return 'Час перетинається з парою №'.$other->getNumber().' ('.($type === 'Weekday' ? 'будні' : 'вихідні').').';
+                    return 'Час перетинається з парою №'.$other->getRomanNumber().' ('.($type === 'Weekday' ? 'будні' : 'вихідні').').';
                 }
             }
         }

@@ -13,6 +13,7 @@ use App\Security\ScheduleTopicVoter;
 use App\Security\UserRole;
 use App\Service\ScheduleCalendar;
 use App\Service\ScheduleManager;
+use App\Service\ScheduleWorkspace;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -28,61 +29,19 @@ use Symfony\Component\ExpressionLanguage\Expression;
 class ScheduleController extends AbstractController
 {
     #[Route('/schedule', name: 'app_schedule', methods: ['GET'])]
-    #[IsGranted(new Expression("is_granted('ROLE_HEAD_TEACHER') or is_granted('ROLE_TEACHER') or is_granted('ROLE_DIRECTOR')"))]
-    public function index(Request $request, ScheduleCalendar $calendar, ScheduleManager $schedule, EntityManagerInterface $manager): Response
+    #[IsGranted(new Expression("is_granted('ROLE_HEAD_TEACHER') or is_granted('ROLE_TEACHER') or is_granted('ROLE_DIRECTOR') or is_granted('ROLE_STUDENT')"))]
+    public function index(Request $request, \App\Service\ScheduleWorkspace $workspace): Response
     {
-        $input = $this->calendarQuery($request);
-        $view = $calendar->buildEditor($input);
-        $allGroups = $schedule->visibleGroups($this->getUser());
-        $group = isset($input['group']) ? ($manager->find(Group::class, $input['group']) ?? throw $this->createNotFoundException()) : null;
-        $discipline = isset($input['discipline']) ? ($manager->find(Discipline::class, $input['discipline']) ?? throw $this->createNotFoundException()) : null;
-        $teacher = UserRole::Teacher === $this->getUser()->getRole() ? $this->getUser() : null;
-        if ($teacher && (($group && !in_array($group, $allGroups, true))
-            || ($discipline && !$discipline->hasTeacher($teacher)))) {
-            throw $this->createAccessDeniedException();
-        }
-        $disciplines = $manager->getRepository(Discipline::class)->createQueryBuilder('d')
-            ->leftJoin('d.teachers', 'teacher')->addSelect('teacher')->orderBy('d.name', 'ASC')->addOrderBy('d.id', 'ASC');
-        if ($teacher) {
-            $disciplines->andWhere(':teacher MEMBER OF d.teachers')->setParameter('teacher', $teacher);
-        }
-        $groups = $group ? [$group] : $allGroups;
-        $grid = $counts = [];
-        foreach ($schedule->lessons($view['visibleFrom'], $view['visibleTo'], $groups, $teacher) as $lesson) {
-            $date = $lesson->getLessonDate()->format('Y-m-d');
-            // Keep occupied slots in the grid even when another discipline is filtered out.
-            $grid[$date][$lesson->getGroup()->getId()][$lesson->getPair()->getId()] = $lesson;
-            if (!$discipline || $lesson->getDiscipline()->getId() === $discipline->getId()) {
-                $counts[$date] = ($counts[$date] ?? 0) + 1;
-            }
-        }
-        $view['query'] += array_intersect_key($input, array_flip(['group', 'discipline']));
-        $view['query']['view'] = 'schedule';
-
-        return $this->render('schedule/index.html.twig', $view + [
-            'allGroups' => $allGroups, 'groups' => $groups, 'grid' => $grid, 'counts' => $counts,
-            'selectedGroup' => $group, 'selectedDiscipline' => $discipline,
-            'disciplines' => $disciplines->getQuery()->getResult(),
-            'pairs' => $manager->getRepository(Pair::class)->findBy([], ['number' => 'ASC']),
-        ]);
+        return $this->render('schedule/index.html.twig', $workspace->view($this->calendarQuery($request), $this->getUser()));
     }
 
     #[Route('/account', name: 'app_account', methods: ['GET'])]
-    public function account(Request $request, ScheduleCalendar $calendar, ScheduleManager $schedule, EntityManagerInterface $manager): Response
+    public function account(): Response
     {
-        $view = $calendar->build($this->calendarQuery($request));
-        $groups = $schedule->visibleGroups($this->getUser());
-        $grid = $counts = [];
-        foreach ($schedule->lessons($view['visibleFrom'], $view['visibleTo'], $groups) as $lesson) {
-            $date = $lesson->getLessonDate()->format('Y-m-d');
-            $grid[$date][$lesson->getGroup()->getId()][$lesson->getPair()->getId()] = $lesson;
-            $counts[$date] = ($counts[$date] ?? 0) + 1;
-        }
-
-        return $this->render('security/account.html.twig', $view + [
-            'groups' => $groups, 'grid' => $grid, 'counts' => $counts,
-            'pairs' => $manager->getRepository(Pair::class)->findBy([], ['number' => 'ASC']),
-        ]);
+        if ($this->isGranted('ROLE_ADMINISTRATION')) return $this->redirectToRoute('app_dashboard', status: Response::HTTP_SEE_OTHER);
+        if ($this->getUser()->getRole() === UserRole::Teacher) return $this->redirectToRoute('app_teacher_dashboard', status: Response::HTTP_SEE_OTHER);
+        if ($this->getUser()->getRole() === UserRole::Student) return $this->redirectToRoute('app_student_dashboard', status: Response::HTTP_SEE_OTHER);
+        return $this->render('workspace/pending.html.twig');
     }
 
     #[Route('/schedule/cell/{date}/{groupId}/{pairId}', name: 'app_schedule_cell', requirements: ['date' => '\\d{4}-\\d{2}-\\d{2}', 'groupId' => '\\d+', 'pairId' => '\\d+'], methods: ['GET', 'POST'])]
@@ -141,7 +100,7 @@ class ScheduleController extends AbstractController
 
     #[Route('/schedule/{id}/topic', name: 'app_schedule_topic', requirements: ['id' => '\\d+'], methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_TEACHER')]
-    public function topic(int $id, Request $request, EntityManagerInterface $manager, ScheduleManager $schedule): Response
+    public function topic(int $id, Request $request, EntityManagerInterface $manager, ScheduleManager $schedule, ScheduleWorkspace $workspace): Response
     {
         $lesson = $manager->find(Schedule::class, $id) ?? throw $this->createNotFoundException();
         $this->denyAccessUnlessGranted(ScheduleTopicVoter::ASSIGN, $lesson);
@@ -153,6 +112,10 @@ class ScheduleController extends AbstractController
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             if ($schedule->assignTopic($lesson, $form->get('topic')->getData(), $this->getUser())) {
+                if ($request->headers->get('Turbo-Frame') === 'schedule-modal' && ($query['view'] ?? null) === 'schedule') {
+                    $manager->refresh($lesson);
+                    return $this->render('schedule/update.stream.html.twig', $workspace->view($query, $this->getUser()) + ['updateMessage' => 'Заняття збережено.', 'workspaceUrl' => $this->generateUrl('app_schedule', $query)], new Response(headers: ['Content-Type' => 'text/vnd.turbo-stream.html']));
+                }
                 $this->addFlash('success', 'Заняття збережено.');
                 if ($request->headers->get('Turbo-Frame') === 'schedule-modal') {
                     return new Response('<turbo-stream action="update" target="schedule-modal"><template></template></turbo-stream><turbo-stream action="refresh"></turbo-stream>', headers: ['Content-Type' => 'text/vnd.turbo-stream.html']);
@@ -195,7 +158,7 @@ class ScheduleController extends AbstractController
     #[Route('/schedule/pairs/new', name: 'app_schedule_pair_new', methods: ['GET', 'POST'])]
     #[Route('/schedule/pairs/{id}/edit', name: 'app_schedule_pair_edit', requirements: ['id' => '\\d+'], methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_HEAD_TEACHER')]
-    public function pair(Request $request, EntityManagerInterface $manager, ScheduleManager $schedule, ?int $id = null): Response
+    public function pair(Request $request, EntityManagerInterface $manager, ScheduleManager $schedule, ScheduleWorkspace $workspace, ?int $id = null): Response
     {
         $query = $this->calendarQuery($request);
         $returnRoute = isset($query['view']) && in_array($query['view'], ['schedule', 'account'], true)
@@ -221,6 +184,9 @@ class ScheduleController extends AbstractController
                 try {
                     $manager->persist($pair);
                     $manager->flush();
+                    if ($request->headers->get('Turbo-Frame') === 'schedule-modal' && ($query['view'] ?? null) === 'schedule') {
+                        return $this->render('schedule/update.stream.html.twig', $workspace->view($query, $this->getUser()) + ['updateMessage' => 'Налаштування пари збережено.', 'workspaceUrl' => $this->generateUrl('app_schedule', $query)], new Response(headers: ['Content-Type' => 'text/vnd.turbo-stream.html']));
+                    }
                     $this->addFlash('success', 'Налаштування пари збережено.');
 
                     if ($request->headers->get('Turbo-Frame') === 'schedule-modal') {

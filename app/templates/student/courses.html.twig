@@ -1,0 +1,16 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Мої дисципліни · College LMS{% endblock %}
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold">Мої дисципліни</h1><p class="mt-1 text-sm text-zinc-500">{{ courses|length }} дисциплін{% if group %} · {{ group.name }}{% endif %}</p></header>
+<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {% for course in courses %}
+        <article class="panel flex flex-col gap-4" data-course-id="{{ course.id }}">
+            <div class="flex items-start gap-3"><span class="rounded-lg bg-zinc-100 p-2 dark:bg-zinc-800 [&_svg]:size-5">{% include 'layouts/_menu_icon.html.twig' with {icon: 'book'} only %}</span><div><h2 class="font-semibold">{{ course.name }}</h2><p class="mt-1 text-xs text-zinc-500">{{ course.teacherNames }}</p></div></div>
+            <div class="flex justify-between text-xs"><span>Пройдено програми</span><span>{{ course.progress }}%</span></div>
+            <progress class="h-2 w-full accent-zinc-900 dark:accent-zinc-100" value="{{ course.progress }}" max="100" aria-label="Прогрес програми">{{ course.progress }}%</progress>
+            <p class="text-sm text-zinc-500">Середній бал: {{ courseAverages[course.id] ?? '—' }} / {{ group.gradingScale }}</p>
+            <a class="button button-secondary mt-auto" href="{{ path('app_student_course', {id: course.id}) }}">Перейти до дисципліни</a>
+        </article>
+    {% else %}<p class="panel col-span-full text-sm text-zinc-500">Дисциплін поки немає.</p>{% endfor %}
+</div>
+{% endblock %}

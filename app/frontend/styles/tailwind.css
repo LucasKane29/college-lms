@@ -3,30 +3,187 @@
 @import "../../assets/lib/flatpickr/flatpickr.min.css" layer(components);
 @source "../../templates";
 @source "../../assets/controllers";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
     --font-sans: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    --color-auth-primary: #1c3625;
+    --color-auth-accent: #deaf35;
 }
 
 @layer base {
-    body { @apply bg-slate-50 font-sans text-slate-900 antialiased; }
+    :root {
+        --button-background: 0 0% 100%;
+        --button-foreground: 0 0% 3.9%;
+        --button-primary: 0 0% 9%;
+        --button-primary-foreground: 0 0% 98%;
+        --button-accent: 0 0% 96.1%;
+        --button-border: 0 0% 89.8%;
+        --button-destructive: 0 84.2% 60.2%;
+        --button-ring: 0 0% 3.9%;
+    }
+    .dark {
+        --button-background: 0 0% 3.9%;
+        --button-foreground: 0 0% 98%;
+        --button-primary: 0 0% 98%;
+        --button-primary-foreground: 0 0% 9%;
+        --button-accent: 0 0% 14.9%;
+        --button-border: 0 0% 14.9%;
+        --button-destructive: 0 62.8% 30.6%;
+        --button-ring: 0 0% 83.1%;
+    }
+    body { @apply bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-[#131316] dark:text-zinc-100; }
+    [hidden] { display: none !important; }
     button, a, input { -webkit-tap-highlight-color: transparent; }
     button:not(:disabled) { @apply cursor-pointer; }
 }
 
 /* Adapter for elements created by the third-party date picker. */
 @layer components {
-    .flatpickr-wrapper { @apply block w-full; }
-    .flatpickr-calendar { @apply font-sans; }
-    .flatpickr-calendar .flatpickr-monthDropdown-months { @apply w-auto min-h-0 rounded-none border-0 font-sans; }
-    .flatpickr-calendar .flatpickr-current-month input.cur-year { @apply min-h-0 rounded-none border-0 py-0 pr-0 pl-1; }
-    .flatpickr-day.selected, .flatpickr-day.selected:hover { @apply border-blue-600 bg-blue-600; }
-    .flatpickr-calendar :focus-visible { @apply outline-2 outline-offset-2 outline-blue-600; }
-    @media (width <= 540px) {
-        .flatpickr-calendar.static { @apply max-w-full; }
-        .flatpickr-calendar .flatpickr-days, .flatpickr-calendar .dayContainer { @apply w-full min-w-0 max-w-full; }
+    .workspace { display: grid; grid-template-columns: 256px minmax(0, 1fr); }
+    .workspace-sidebar { @apply sticky top-0 flex h-dvh flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#0F0F12]; }
+    .workspace-brand { @apply flex h-16 shrink-0 items-center gap-3 border-b border-zinc-200 px-6 dark:border-zinc-800; }
+    .workspace-brand strong { @apply block text-sm font-semibold; }
+    .workspace-brand small { @apply block text-xs text-zinc-500; }
+    .brand-icon { @apply flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900; }
+    .brand-icon svg { @apply size-4; }
+    .sidebar-section { @apply px-7 pt-6 pb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500; }
+    .workspace-menu { @apply grid gap-1 px-4; }
+    .workspace-link { @apply flex items-center gap-3 rounded-md px-3 py-2 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white; }
+    .workspace-link[aria-current] { @apply bg-zinc-100 font-medium text-zinc-900 dark:bg-[#1F1F23] dark:text-white; }
+    .workspace-link svg { @apply size-4; }
+    .sidebar-footer { @apply mt-auto p-7; }
+    .workspace-content { @apply min-w-0; }
+    .workspace-header { @apply sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-zinc-200 bg-white px-6 dark:border-zinc-800 dark:bg-[#0F0F12]; }
+    .breadcrumb { @apply flex min-w-0 items-center gap-2 truncate text-sm; }
+    .breadcrumb a, .breadcrumb > span:first-of-type { @apply text-zinc-500; }
+    .icon-button { @apply inline-flex size-9 items-center justify-center rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800; }
+    .icon-button svg { @apply size-4; }
+    .avatar { @apply flex size-8 items-center justify-center rounded-full bg-zinc-100 text-sm font-semibold text-zinc-700 ring-2 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:ring-zinc-700; }
+    .profile-menu { @apply relative; }
+    .profile-menu summary { @apply cursor-pointer list-none rounded-full; }
+    .profile-menu summary::-webkit-details-marker { display: none; }
+    .profile-popover { @apply absolute right-0 top-11 z-50 grid w-64 gap-2 rounded-xl border border-zinc-200 bg-white p-4 text-sm shadow-lg dark:border-zinc-800 dark:bg-[#0F0F12]; overflow-wrap: anywhere; }
+    .mobile-menu { display: none; }
+    .navigation-overlay { @apply fixed inset-0 z-40 bg-black/50; }
+    .page-heading { @apply mb-6 flex flex-wrap items-end justify-between gap-4; }
+    .page-heading h1 { @apply text-2xl font-bold tracking-tight; }
+    .page-heading p { @apply mt-1 text-sm text-zinc-500; }
+    .panel { @apply rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#0F0F12]; }
+    .panel-title { @apply mb-4 flex items-center gap-2 text-sm font-semibold; }
+    .panel-title svg { @apply size-4 text-zinc-500; }
+    .button, .action-button {
+        @apply inline-flex h-10 items-center justify-center gap-2 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50;
+        border-radius: 6px;
+        background-color: hsl(var(--button-primary));
+        color: hsl(var(--button-primary-foreground));
     }
+    .button:hover, .action-button:hover { background-color: hsl(var(--button-primary) / 0.9); text-decoration: none; }
+    .button:focus-visible, .action-button:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px hsl(var(--button-background)), 0 0 0 4px hsl(var(--button-ring));
+    }
+    .button svg, .action-button svg { @apply pointer-events-none size-4 shrink-0; }
+    .button-secondary, .action-button.action-neutral, .action-button.action-view {
+        border: 1px solid hsl(var(--button-border));
+        background-color: hsl(var(--button-background));
+        color: hsl(var(--button-foreground));
+    }
+    .button-secondary:hover, .action-button.action-neutral:hover, .action-button.action-view:hover {
+        background-color: hsl(var(--button-accent));
+        color: hsl(var(--button-foreground));
+    }
+    .action-button.action-delete { background-color: hsl(var(--button-destructive)); color: hsl(0 0% 98%); }
+    .action-button.action-delete:hover { background-color: hsl(var(--button-destructive) / 0.9); }
+    .button.button-ghost, .action-button.button-ghost { background-color: transparent; border: 0; color: hsl(var(--button-foreground)); }
+    .button.button-ghost:hover, .action-button.button-ghost:hover { background-color: hsl(var(--button-accent)); }
+    .button.button-icon, .action-button.button-icon { @apply size-10 p-0; }
+    .button.button-sm, .action-button.button-sm { @apply h-9 px-3; }
+    .group-search-reset { @apply text-sm font-medium underline underline-offset-4; }
+    .dialog-close { @apply rounded-sm opacity-70 transition-opacity hover:opacity-100; }
+    .dialog-close svg { @apply size-4; }
+    td .action-button + .action-button { margin-inline-start: 0.5rem; }
+    .search-input { @apply min-h-10 w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300 dark:border-zinc-700 dark:bg-[#0F0F12]; }
+    .journal-grade { @apply w-16 rounded-md border border-zinc-200 bg-transparent px-2 py-2 text-center text-sm outline-none focus:ring-2 focus:ring-zinc-400 dark:border-zinc-700; }
+    .entity-dialog { @apply fixed inset-0 m-auto max-h-[90dvh] w-[min(640px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-xl dark:border-zinc-700 dark:bg-[#0F0F12] dark:text-zinc-100; }
+    .entity-dialog::backdrop { background: #0008; }
+    .entity-dialog.group-dialog { @apply max-w-lg; }
+    .groups-table, .v0-table { @apply w-full text-left text-sm; }
+    .groups-table th, .v0-table th { @apply h-12 border-b border-zinc-200 px-4 align-middle font-medium text-zinc-500 dark:border-zinc-800 dark:text-zinc-400; }
+    .groups-table td, .v0-table td { @apply border-b border-zinc-200 p-4 align-middle dark:border-zinc-800; }
+    .groups-table tr:last-child td, .v0-table tr:last-child td { @apply border-b-0; }
+    .groups-table tbody tr:hover, .v0-table tbody tr:hover { @apply bg-zinc-50 dark:bg-zinc-900; }
+    .groups-table .action-button svg { @apply size-4; }
+    .group-form-header h1 { @apply text-lg font-semibold tracking-tight; }
+    .group-form-header p { @apply mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400; }
+    .schedule-card-action { @apply flex size-6 items-center justify-center rounded-md bg-white/90 text-zinc-600 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-500 dark:bg-zinc-950/90 dark:text-zinc-400 dark:hover:text-zinc-100; }
+    .schedule-card-action svg { @apply size-3.5; }
+    [data-schedule-editor-target=cell][data-over=true] { @apply border-solid border-zinc-900 bg-zinc-100 dark:border-zinc-300 dark:bg-zinc-800; }
+    [data-dragging=true] { opacity: 0.3; }
+    .data-table { @apply w-full border-collapse text-left text-sm; }
+    .data-table th { @apply border-b border-zinc-200 px-4 py-3 text-xs font-medium text-zinc-500 dark:border-zinc-800; }
+    .data-table td { @apply border-b border-zinc-100 px-4 py-3 dark:border-zinc-800; }
+    .data-table tbody tr:last-child td { @apply border-b-0; }
+    .data-table tbody tr:hover { @apply bg-zinc-50 dark:bg-zinc-900; }
+    .tabs { @apply mb-6 inline-flex max-w-full gap-1 overflow-auto rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800; }
+    .tab { @apply shrink-0 rounded-md px-4 py-2 text-sm text-zinc-500; }
+    .tab[aria-selected=true] { @apply bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-white; }
+    .auth-hero { background-image: linear-gradient(0deg, #142c20f2 0%, #142c2066 55%, #142c20e6 100%), url('../images/auth-hero.png'); }
+    .auth-page h1 { @apply font-serif text-2xl font-bold; }
+    .auth-page [data-ui~=primary-button] { @apply rounded-md bg-auth-primary py-2.5 text-white hover:bg-[#284b34]; }
+    .auth-page [data-ui~=text-link] { @apply text-auth-primary dark:text-auth-accent; }
+    .auth-page input { @apply rounded-md; }
+    [data-ui~=admin-main] h1 { @apply text-2xl; }
+    [data-ui~=admin-table] th { @apply bg-white py-3 text-xs font-medium text-zinc-500 dark:bg-[#0F0F12]; }
+    [data-ui~=admin-table] td { @apply py-3; }
+    :focus-visible { @apply outline-2 outline-offset-2 outline-zinc-500; }
+    .datepicker-field { @apply relative isolate block w-full min-w-0; }
+    .datepicker-field:has(.flatpickr-calendar.open) { @apply z-20; }
+    .datepicker-field .flatpickr-wrapper { @apply block w-full; }
+    .datepicker-input { @apply block min-h-10 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm font-normal text-zinc-900 shadow-xs focus:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-500/20 dark:border-zinc-700 dark:bg-[#0F0F12] dark:text-zinc-100; }
+    .datepicker-input[aria-invalid=true] { @apply border-red-500; }
+    .flatpickr-wrapper .datepicker-input { @apply pr-10; }
+    .datepicker-toggle:not([hidden]) { @apply absolute top-0 right-0 flex size-10 items-center justify-center rounded-r-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100; }
+    .datepicker-toggle svg { @apply size-4; }
+    .datepicker-field .flatpickr-calendar { @apply rounded-lg border border-zinc-200 bg-white font-sans text-zinc-900 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100; width: 19rem; max-width: calc(100vw - 3rem); }
+    /* Flatpickr's static mode still needs a popup; Tailwind's .static utility uses the same name. */
+    .datepicker-field .flatpickr-calendar.static { position: absolute !important; }
+    .datepicker-field .flatpickr-calendar::before, .datepicker-field .flatpickr-calendar::after { display: none; }
+    .datepicker-field .flatpickr-rContainer, .datepicker-field .flatpickr-days, .datepicker-field .dayContainer { @apply w-full min-w-0 max-w-full; }
+    .datepicker-field .flatpickr-current-month { @apply flex items-center justify-center gap-1 p-0 text-sm; height: 34px; }
+    .datepicker-field .flatpickr-current-month select { @apply min-h-0 w-auto rounded-md border-0 bg-transparent px-1 py-0.5 text-sm font-medium text-zinc-900 dark:text-zinc-100; }
+    .datepicker-field .flatpickr-current-month option { @apply bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100; }
+    .datepicker-field .flatpickr-months .flatpickr-prev-month, .datepicker-field .flatpickr-months .flatpickr-next-month { @apply rounded-md text-zinc-600 dark:text-zinc-300; fill: currentColor; }
+    .datepicker-field .flatpickr-months > span:hover svg { fill: currentColor; }
+    .datepicker-field .flatpickr-weekday { @apply bg-transparent text-zinc-500 dark:text-zinc-400; }
+    .datepicker-field .flatpickr-day { @apply text-zinc-900 dark:text-zinc-100; }
+    .datepicker-field .flatpickr-day:not(.selected):not(.flatpickr-disabled):is(:hover, :focus) { @apply border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-700; }
+    .datepicker-field .flatpickr-day:is(.prevMonthDay, .nextMonthDay, .flatpickr-disabled) { @apply text-zinc-400 dark:text-zinc-500; }
+    .datepicker-field .flatpickr-day.selected, .datepicker-field .flatpickr-day.selected:hover { @apply border-blue-700 bg-blue-700 text-white; }
+    .datepicker-field .flatpickr-time { @apply border-zinc-200 dark:border-zinc-700; }
+    .datepicker-field .flatpickr-time input { @apply min-h-0 rounded-none border-0 bg-transparent p-0 text-zinc-900 dark:text-zinc-100; }
+    .datepicker-field .flatpickr-time input:is(:hover, :focus), .datepicker-field .flatpickr-time .numInputWrapper:hover { @apply bg-zinc-100 dark:bg-zinc-800; }
+    .datepicker-field .flatpickr-time .flatpickr-time-separator { @apply text-zinc-600 dark:text-zinc-300; }
+    .datepicker-field .flatpickr-time .arrowUp::after { @apply border-b-zinc-500 dark:border-b-zinc-300; }
+    .datepicker-field .flatpickr-time .arrowDown::after { @apply border-t-zinc-500 dark:border-t-zinc-300; }
+    .datepicker-field .flatpickr-calendar :focus-visible { @apply outline-2 outline-offset-[-2px] outline-blue-600; }
+    .datepicker-footer { @apply flex justify-end border-t border-zinc-200 p-2 dark:border-zinc-700; }
+    .datepicker-footer button { @apply rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300; }
     .turbo-progress-bar { @apply h-[3px] bg-blue-600; }
+}
+
+@media (width < 1024px) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .workspace-sidebar { @apply fixed inset-y-0 left-0 z-50 w-64 -translate-x-full transition-transform; }
+    .workspace[data-open=true] .workspace-sidebar { @apply translate-x-0; }
+    .workspace-brand { @apply pl-16; }
+    .workspace-header { @apply pl-16; }
+    .mobile-menu { @apply fixed top-3 left-3 z-[60] flex size-10 items-center justify-center rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#0F0F12]; }
+    .mobile-menu svg { @apply size-5; }
+}
+
+@media (width >= 1024px) {
+    .navigation-overlay { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

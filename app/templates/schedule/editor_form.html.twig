@@ -1,0 +1,12 @@
+{% extends 'ui/form_layout.html.twig' %}
+{% set modal = app.request.headers.get('Turbo-Frame') == 'entity-modal' %}
+{% block title %}{{ editing ? 'Редагувати заняття' : 'Додати заняття' }} · College LMS{% endblock %}
+{% block dialog_class %}max-w-md{% endblock %}
+{% block dialog_close %}{% endblock %}
+{% block form_content %}
+<div class="mx-auto max-w-md">{{ form_start(scheduleForm, {attr: {'data-controller': 'dependent-select', 'data-reload-after-create': editing ? 'false' : 'true'}}) }}
+    <header class="group-form-header flex items-start justify-between gap-4"><div><h1 class="text-lg! font-semibold!">{{ editing ? 'Редагувати заняття' : 'Додати заняття' }}</h1><p>{{ ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя'][lesson.lessonDate|date('N') - 1] }}, {{ lesson.pair.romanNumber }} пара ({{ lesson.pair.startOn(lesson.lessonDate)|date('H:i') }}–{{ lesson.pair.endOn(lesson.lessonDate)|date('H:i') }}). {{ lesson.lessonDate|date('d.m.Y') }}</p></div>{% if modal %}<button class="dialog-close mt-1 shrink-0" type="button" data-action="modal#cancel" aria-label="Закрити діалог">{% include 'layouts/_menu_icon.html.twig' with {icon: 'close'} only %}</button>{% endif %}</header>
+    <div class="space-y-4 py-5">{{ form_errors(scheduleForm) }}{{ form_row(scheduleForm.discipline) }}{{ form_row(scheduleForm.group) }}<p class="text-xs text-zinc-500" data-dependent-select-target="hint"></p><details class="text-sm"><summary class="cursor-pointer text-zinc-500">Параметри заняття</summary><div class="mt-4">{{ form_row(scheduleForm.kind) }}{{ form_row(scheduleForm.room) }}</div></details></div>
+    <footer class="flex justify-end gap-2">{% if modal %}<button class="button button-secondary" type="button" data-action="modal#cancel">Скасувати</button>{% else %}<a class="button button-secondary" href="{{ path('app_schedule') }}">Скасувати</a>{% endif %}<button class="button" type="submit" data-turbo-submits-with="Збереження…">{{ editing ? 'Зберегти зміни' : 'Додати у розклад' }}</button></footer>
+{{ form_end(scheduleForm) }}</div>
+{% endblock %}

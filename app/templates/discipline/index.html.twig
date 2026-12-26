@@ -1,23 +1,23 @@
-{% extends 'admin/layout.html.twig' %}
+{% extends 'layouts/authenticated.html.twig' %}
 {% block title %}Дисципліни · College LMS{% endblock %}
-{% block admin_content %}
-    <h1>{{ is_granted('ROLE_HEAD_TEACHER') ? 'Усі дисципліни' : 'Мої дисципліни' }}</h1>
-    <p data-ui="admin-description" class="mt-2 mb-6 text-slate-500">Дисциплін: {{ total }}</p>
-    <p data-ui="admin-description" class="mt-2 mb-6 text-slate-500"><a data-ui="admin-button" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60" href="{{ path('app_teacher_discipline_new') }}">Створити дисципліну</a></p>
-    <div data-ui="admin-table-scroll" class="overflow-x-auto rounded-xl border border-slate-200 bg-white" role="region" aria-label="Список дисциплін" tabindex="0">
-        <table data-ui="admin-table" class="w-full border-collapse text-left text-sm [&_th]:whitespace-nowrap [&_th]:bg-slate-100 [&_th]:font-semibold [&_th]:p-4 [&_td]:p-4 [&_th]:border-b [&_td]:border-b [&_th]:border-slate-200 [&_td]:border-slate-200 [&_th]:align-top [&_td]:align-top [&_td]:min-w-[110px] [&_td]:wrap-anywhere [&_td:last-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-slate-50">
-            <thead><tr><th scope="col">Дисципліна</th><th scope="col">Викладачі</th><th scope="col">Групи</th><th scope="col">Дії</th></tr></thead>
-            <tbody>
-                {% for discipline in disciplines %}
-                    <tr data-discipline-id="{{ discipline.id }}">
-                        <td><a href="{{ path('app_teacher_discipline_show', {id: discipline.id}) }}">{{ discipline.name }}</a></td>
-                        <td>{{ discipline.teacherNames }}</td>
-                        <td>{% for group in discipline.groups %}{{ group.name }}{% if not loop.last %}, {% endif %}{% else %}Не закріплено{% endfor %}</td>
-                        <td>{% if is_granted('DISCIPLINE_MANAGE', discipline) %}<a href="{{ path('app_teacher_discipline_edit', {id: discipline.id}) }}">Редагувати<span class="sr-only">: {{ discipline.name }}</span></a>{% else %}—{% endif %}</td>
-                    </tr>
-                {% else %}<tr><td colspan="4" data-ui="admin-empty" class="px-4! py-12! text-center text-slate-500">Дисциплін ще немає. Створіть першу дисципліну.</td></tr>{% endfor %}
-            </tbody>
-        </table>
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold tracking-tight">Дисципліни</h1><p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ total }} дисциплін · {{ groups|length }} груп · {{ teachers|length }} викладачів</p></header>
+<section class="flex flex-col gap-4" aria-label="Список дисциплін" data-controller="catalog" data-catalog-empty-value="Дисциплін ще немає. Створіть першу." data-catalog-filtered-value="За вашим запитом дисциплін не знайдено">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+        {% include 'ui/_catalog_search.html.twig' with {label: 'Пошук дисциплін', placeholder: 'Пошук за назвою, групою або викладачем'} only %}
+        <select class="search-input lg:w-44" aria-label="Фільтр за групою" data-catalog-target="filter" data-key="group" data-action="change->catalog#filter"><option value="">Усі групи</option>{% for group in groups %}<option value="{{ group.id }}">{{ group.name }}</option>{% endfor %}</select>
+        <select class="search-input lg:w-64" aria-label="Фільтр за викладачем" data-catalog-target="filter" data-key="teacher" data-action="change->catalog#filter"><option value="">Усі викладачі</option>{% for row in teachers %}<option value="{{ row[0].id }}">{{ row[0].fullName }}</option>{% endfor %}</select>
+        {% if is_granted('ROLE_HEAD_TEACHER') or is_granted('ROLE_TEACHER') %}<a class="button shrink-0" href="{{ path('app_teacher_discipline_new') }}" data-turbo-frame="entity-modal">{% include 'layouts/_menu_icon.html.twig' with {icon: 'plus'} only %}Нова дисципліна</a>{% endif %}
     </div>
-    {% include 'curator/_pagination.html.twig' with {route: 'app_teacher_disciplines'} %}
+    <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-[#1F1F23] dark:bg-[#0F0F12]" data-catalog-target="table"{% if not rows %} hidden{% endif %}><table class="v0-table"><thead><tr><th scope="col">Дисципліна</th><th scope="col">Група</th><th class="hidden md:table-cell" scope="col">Викладач</th><th class="hidden lg:table-cell" scope="col">Аудиторія</th><th class="hidden text-right lg:table-cell" scope="col">Годин</th><th class="hidden lg:table-cell" scope="col">Програма</th><th class="hidden text-right sm:table-cell" scope="col">Серед. бал</th><th class="w-10" scope="col"><span class="sr-only">Відкрити</span></th></tr></thead><tbody>
+        {% for row in rows %}{% set discipline = row.discipline %}<tr data-discipline-id="{{ discipline.id }}" data-catalog-target="row" data-search="{{ discipline.name }} {{ discipline.teacherNames }} {% for group in discipline.groups %}{{ group.name }} {% endfor %}" data-group="{{ discipline.groups|map(g => g.id)|join(',') }}" data-teacher="{{ discipline.teachers|map(t => t.id)|join(',') }}">
+            <td class="max-w-72"><a class="block truncate font-medium text-zinc-900 hover:underline dark:text-zinc-100" href="{{ path('app_teacher_discipline_show', {id: discipline.id}) }}">{{ discipline.name }}</a><span class="block text-xs text-zinc-500 md:hidden dark:text-zinc-400">{{ discipline.teacherNames }}</span></td>
+            <td class="whitespace-nowrap">{% for group in discipline.groups %}<span class="mr-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{{ group.name }}</span>{% else %}<span class="text-zinc-500">Не закріплено</span>{% endfor %}<span class="ml-2 hidden text-xs text-zinc-500 tabular-nums xl:inline">{{ row.studentsCount }} студ.</span></td>
+            <td class="hidden whitespace-nowrap text-zinc-700 md:table-cell dark:text-zinc-300">{{ discipline.teacherNames }}</td><td class="hidden whitespace-nowrap text-zinc-600 lg:table-cell dark:text-zinc-400">{{ discipline.room ?: '—' }}</td><td class="hidden text-right text-zinc-600 tabular-nums lg:table-cell dark:text-zinc-400">{{ discipline.hours }}</td>
+            <td class="hidden lg:table-cell"><div class="flex items-center gap-2"><progress class="h-1.5 w-20 accent-zinc-900 dark:accent-zinc-100" max="100" value="{{ discipline.progress }}" aria-label="Пройдено програми: {{ discipline.progress }}%">{{ discipline.progress }}%</progress><span class="text-xs text-zinc-500">{{ discipline.progress }}%</span></div></td><td class="hidden text-right tabular-nums sm:table-cell">{{ row.average is not null ? row.average|number_format(0) : '—' }}</td>
+            <td><a class="button button-ghost button-icon" href="{{ path('app_teacher_discipline_show', {id: discipline.id}) }}" aria-label="Відкрити дисципліну {{ discipline.name }}">{% include 'layouts/_menu_icon.html.twig' with {icon: 'chevron-right'} only %}</a></td>
+        </tr>{% endfor %}
+    </tbody></table></div>
+    {% include 'ui/_catalog_empty.html.twig' with {hasRows: rows|length > 0, message: 'Дисциплін ще немає. Створіть першу.'} only %}
+</section>
 {% endblock %}

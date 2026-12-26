@@ -1,0 +1,7 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Завдання · College LMS{% endblock %}
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold">Завдання</h1><p class="mt-1 text-sm text-zinc-500">Очікують виконання: {{ counts.active }}</p></header>
+<nav class="tabs" aria-label="Фільтр завдань">{% for key, label in {all: 'Усі', active: 'Активні', done: 'Виконані'} %}<a class="tab {{ filter == key ? 'bg-white font-semibold dark:bg-zinc-800' : '' }}" href="{{ path('app_student_assignments', {filter: key}) }}"{% if filter == key %} aria-current="page"{% endif %}>{{ label }} · {{ counts[key] }}</a>{% endfor %}</nav>
+<ul class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#0F0F12]">{% for row in tasks %}{% include 'student/_task.html.twig' with {row: row} only %}{% else %}<li class="p-5 text-sm text-zinc-500">Завдань у цьому розділі поки немає.</li>{% endfor %}</ul>
+{% endblock %}

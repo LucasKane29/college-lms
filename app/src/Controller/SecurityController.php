@@ -17,11 +17,12 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
 class SecurityController extends AbstractController
 {
+    #[Route('/', name: 'app_login_home', methods: ['GET'])]
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
     public function login(AuthenticationUtils $authenticationUtils): Response
     {
         if ($this->getUser()) {
-            return $this->redirectToRoute('app_account', status: Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute($this->homeRoute(), status: Response::HTTP_SEE_OTHER);
         }
 
         $error = $authenticationUtils->getLastAuthenticationError();
@@ -36,7 +37,7 @@ class SecurityController extends AbstractController
     public function registration(Request $request, EntityManagerInterface $entityManager, UserPasswordHasherInterface $passwordHasher): Response
     {
         if ($this->getUser()) {
-            return $this->redirectToRoute('app_account', status: Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute($this->homeRoute(), status: Response::HTTP_SEE_OTHER);
         }
 
         $user = new User();
@@ -60,6 +61,16 @@ class SecurityController extends AbstractController
         }
 
         return $this->render('security/registration.html.twig', ['registrationForm' => $form]);
+    }
+
+    private function homeRoute(): string
+    {
+        if ($this->isGranted('ROLE_ADMINISTRATION')) return 'app_dashboard';
+        return match ($this->getUser()->getRole()) {
+            UserRole::Teacher => 'app_teacher_dashboard',
+            UserRole::Student => 'app_student_dashboard',
+            default => 'app_account',
+        };
     }
 
     #[Route('/logout', name: 'app_logout', methods: ['POST'])]

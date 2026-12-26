@@ -14,9 +14,9 @@ security:
         ROLE_STUDENT: ROLE_USER
         ROLE_TEACHER: ROLE_USER
         ROLE_CURATOR: ROLE_USER
-        ROLE_HEAD_TEACHER: ROLE_USER
-        ROLE_DIRECTOR: ROLE_USER
-        ROLE_ADMIN: [ROLE_USER, ROLE_STUDENT, ROLE_TEACHER, ROLE_CURATOR, ROLE_HEAD_TEACHER, ROLE_DIRECTOR]
+        ROLE_HEAD_TEACHER: [ROLE_USER, ROLE_ADMINISTRATION]
+        ROLE_DIRECTOR: [ROLE_USER, ROLE_ADMINISTRATION]
+        ROLE_ADMIN: [ROLE_USER, ROLE_ADMINISTRATION, ROLE_STUDENT, ROLE_TEACHER, ROLE_CURATOR, ROLE_HEAD_TEACHER, ROLE_DIRECTOR]
 
     firewalls:
         dev:
@@ -41,8 +41,9 @@ security:
 
     # Note: Only the *first* matching rule is applied
     access_control:
-        - { path: ^/(login|registration)$, roles: PUBLIC_ACCESS }
+        - { path: '^/(?:login|registration)?$', roles: PUBLIC_ACCESS }
         - { path: ^/account$, roles: ROLE_USER }
+        - { path: '^/admin/people/teacher/(?:new|[0-9]+/edit)$', roles: ROLE_HEAD_TEACHER }
         - { path: ^/admin(?:/|$), roles: ROLE_ADMIN }
         # - { path: ^/profile, roles: ROLE_USER }
 

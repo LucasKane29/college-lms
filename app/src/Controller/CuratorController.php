@@ -18,31 +18,37 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\ExpressionLanguage\Expression;
 
 #[Route('/curator')]
-#[IsGranted('ROLE_CURATOR')]
+#[IsGranted(new Expression("is_granted('ROLE_CURATOR') or is_granted('ROLE_ADMINISTRATION')"))]
 class CuratorController extends AbstractController
 {
     #[Route('/groups', name: 'app_curator_groups', methods: ['GET'])]
     public function groups(Request $request, GroupRepository $groups): Response
     {
-        return $this->render('curator/groups.html.twig', $groups->findManagedPage(
-            $this->getUser(), $this->isGranted('ROLE_ADMIN'), $request->query->getInt('page', 1),
-        ));
+        $catalog = $groups->findManagedCatalog($this->getUser(), $this->isGranted('ROLE_ADMINISTRATION'));
+
+        return $this->render('curator/groups.html.twig', ['groups' => $catalog, 'total' => count($catalog)]);
     }
 
     #[Route('/groups/new', name: 'app_curator_group_new', methods: ['GET', 'POST'])]
-    public function create(Request $request, EntityManagerInterface $manager): Response
+    #[IsGranted('ROLE_CURATOR')]
+    public function create(Request $request, EntityManagerInterface $manager, GroupRepository $groups): Response
     {
-        $group = (new Group())->setCurator($this->getUser());
-        $form = $this->createForm(GroupType::class, $group);
+        $group = new Group();
+        if (!$this->isGranted('ROLE_ADMIN')) $group->setCurator($this->getUser());
+        $form = $this->createForm(GroupType::class, $group, [
+            'actor' => $this->getUser(), 'manage_curator' => $this->isGranted('ROLE_ADMIN'),
+            'action' => $this->generateUrl('app_curator_group_new'),
+        ]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $manager->persist($group);
             $manager->flush();
             $this->addFlash('success', 'Групу створено. Тепер додайте студентів.');
 
-            return $this->redirectToRoute('app_curator_group_show', ['id' => $group->getId()], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('app_curator_groups', status: Response::HTTP_SEE_OTHER);
         }
 
         return $this->render('curator/group_new.html.twig', ['groupForm' => $form]);
@@ -58,32 +64,39 @@ class CuratorController extends AbstractController
         ) + ['group' => $group]);
     }
 
-    #[Route('/students', name: 'app_curator_students', methods: ['GET'])]
-    public function students(Request $request, FormFactoryInterface $factory, UserRepository $users): Response
+    #[Route('/groups/{id}/edit', name: 'app_curator_group_edit', requirements: ['id' => '\\d+'], methods: ['GET', 'POST'])]
+    #[IsGranted('ROLE_CURATOR')]
+    public function edit(int $id, Request $request, GroupRepository $groups, EntityManagerInterface $manager): Response
     {
-        $form = $factory->createNamed('', UserFilterType::class, ['perPage' => 20], [
-            'action' => $this->generateUrl('app_curator_students'),
+        $group = $this->managedGroup($id, $groups);
+        $form = $this->createForm(GroupType::class, $group, [
+            'actor' => $this->getUser(), 'manage_curator' => $this->isGranted('ROLE_ADMIN'),
+            'action' => $this->generateUrl('app_curator_group_edit', ['id' => $id]),
         ]);
-        foreach (['role', 'password', 'phoneNumber', 'birthDate', 'createdAtFrom', 'createdAtTo', 'studentGroup'] as $field) {
-            $form->remove($field);
-        }
-        $form->add('withoutGroup', CheckboxType::class, ['label' => 'Лише без групи', 'required' => false]);
         $form->handleRequest($request);
-        $valid = !$form->isSubmitted() || $form->isValid();
-        $filters = $form->getData();
-        // The role is imposed on the server; query parameters cannot expose other users.
-        $filters['role'] = UserRole::Student;
-        $result = $valid
-            ? $users->findFilteredPage($filters, $request->query->getInt('page', 1), $filters['perPage'])
-            : ['users' => [], 'total' => 0, 'page' => 1, 'pages' => 1, 'perPage' => 20];
+        if ($form->isSubmitted() && $form->isValid()) {
+            $manager->flush();
+            $this->addFlash('success', 'Групу оновлено.');
 
-        return $this->render('curator/students.html.twig', $result + [
-            'filterForm' => $form, 'validFilters' => $valid,
-            'query' => array_intersect_key($request->query->all(), array_flip(['id', 'email', 'fullName', 'perPage', 'withoutGroup'])),
-        ], new Response(status: $valid ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
+            return $this->redirectToRoute('app_curator_groups', status: Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->render('curator/group_new.html.twig', ['groupForm' => $form, 'editing' => true]);
+    }
+
+    #[Route('/students', name: 'app_curator_students', methods: ['GET'])]
+    public function students(Request $request, \App\Service\AdministrationCatalog $catalog, EntityManagerInterface $manager): Response
+    {
+        $students = $catalog->students($request->query->getBoolean('withoutGroup'));
+
+        return $this->render('curator/students.html.twig', [
+            'students' => $students, 'total' => count($students),
+            'groups' => $manager->getRepository(Group::class)->findBy([], ['name' => 'ASC']),
+        ]);
     }
 
     #[Route('/students/{id}/assign', name: 'app_curator_student_assign', requirements: ['id' => '\\d+'], methods: ['GET', 'POST'])]
+    #[IsGranted('ROLE_CURATOR')]
     public function assign(int $id, Request $request, UserRepository $users): Response
     {
         $student = $users->find($id) ?? throw $this->createNotFoundException();
@@ -108,6 +121,7 @@ class CuratorController extends AbstractController
     }
 
     #[Route('/groups/{id}/students/{studentId}/remove', name: 'app_curator_student_remove', requirements: ['id' => '\\d+', 'studentId' => '\\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_CURATOR')]
     public function remove(int $id, int $studentId, Request $request, GroupRepository $groups, UserRepository $users): Response
     {
         $group = $this->managedGroup($id, $groups);
@@ -126,7 +140,7 @@ class CuratorController extends AbstractController
     private function managedGroup(int $id, GroupRepository $groups): Group
     {
         $group = $groups->find($id) ?? throw $this->createNotFoundException();
-        if (!$this->isGranted('ROLE_ADMIN') && $group->getCurator()?->getId() !== $this->getUser()->getId()) {
+        if (!$this->isGranted('ROLE_ADMINISTRATION') && $group->getCurator()?->getId() !== $this->getUser()->getId()) {
             throw $this->createAccessDeniedException();
         }
 

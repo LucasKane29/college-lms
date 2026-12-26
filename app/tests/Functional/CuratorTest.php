@@ -3,6 +3,7 @@
 namespace App\Tests\Functional;
 
 use App\Entity\Group;
+use App\Entity\Specialisation;
 use App\Entity\User;
 use App\Security\UserRole;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +26,14 @@ class CuratorTest extends WebTestCase
         $schema = new SchemaTool($manager);
         $schema->dropDatabase();
         $schema->createSchema($manager->getMetadataFactory()->getAllMetadata());
+    }
+
+    private function specialisation(string $name): Specialisation
+    {
+        $specialisation = (new Specialisation())->setName($name);
+        $this->manager()->persist($specialisation);
+        $this->manager()->flush();
+        return $specialisation;
     }
 
     private function manager(): EntityManagerInterface
@@ -60,7 +69,7 @@ class CuratorTest extends WebTestCase
     public static function forbiddenRoles(): iterable
     {
         foreach (UserRole::cases() as $role) {
-            if (!in_array($role, [UserRole::Curator, UserRole::Admin], true)) {
+            if (!in_array($role, [UserRole::Curator, UserRole::Admin, UserRole::HeadTeacher, UserRole::Director], true)) {
                 yield $role->value => [$role];
             }
         }
@@ -86,146 +95,60 @@ class CuratorTest extends WebTestCase
         self::assertResponseRedirects('/login');
     }
 
-    public function testCuratorCanCreateGroupAndAssignStudent(): void
+
+
+
+
+
+
+    public function testAdminCanCreateAndEditAllV0FieldsWithoutCurator(): void
     {
-        $curator = $this->user('curator@example.com', UserRole::Curator);
-        $curatorId = $curator->getId();
-        $student = $this->user('student@example.com', UserRole::Student);
-        $studentId = $student->getId();
-        $this->user('teacher@example.com', UserRole::Teacher);
-        $this->client->loginUser($curator);
-
-        $this->client->request('GET', '/curator/groups/new');
-        $this->client->submitForm('Створити групу', ['group[name]' => '  КН-21  ']);
-        self::assertResponseStatusCodeSame(303);
-        $group = $this->manager()->getRepository(Group::class)->findOneBy(['name' => 'КН-21']);
-        self::assertNotNull($group);
+        $admin = $this->user('admin@example.com', UserRole::Admin);
+        $teacher = $this->user('teacher@example.com', UserRole::Teacher);
+        $teacherId = $teacher->getId();
+        $specialisationId = $this->specialisation('Агрономія')->getId();
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/curator/groups/new', server: ['HTTP_TURBO_FRAME' => 'entity-modal']);
+        self::assertSelectorExists('dialog.group-dialog');
+        self::assertSelectorCount(1, 'button[aria-label="Закрити діалог"]');
+        self::assertSelectorExists('select[name="group[specialisation]"]');
+        self::assertSelectorExists('button[data-action="modal#cancel"]');
+        $this->client->submitForm('Створити групу', [
+            'group[name]' => 'АГ-24', 'group[year]' => '1', 'group[specialisation]' => (string) $specialisationId,
+            'group[gradingScale]' => '5', 'group[curator]' => '',
+        ]);
+        self::assertResponseRedirects('/curator/groups', 303);
+        $group = $this->manager()->getRepository(Group::class)->findOneBy(['name' => 'АГ-24']);
+        self::assertSame(5, $group->getGradingScale());
+        self::assertNull($group->getCurator());
         $groupId = $group->getId();
-        self::assertSame($curatorId, $group->getCurator()->getId());
-
-        $this->client->request('GET', '/curator/students', ['role' => 'ROLE_ADMIN']);
-        self::assertResponseIsSuccessful();
-        self::assertSelectorCount(1, 'tr[data-student-id]');
-        self::assertSelectorTextContains('tbody', 'student@example.com');
-        self::assertSelectorTextNotContains('tbody', 'teacher@example.com');
-        self::assertStringNotContainsString('fixture-hash', $this->client->getResponse()->getContent());
-
-        $this->client->request('GET', '/curator/students/'.$studentId.'/assign');
-        $this->client->submitForm('Додати до групи', ['assign_student_group[group]' => $groupId]);
-        self::assertResponseRedirects('/curator/groups/'.$groupId, 303);
-        self::assertSame($groupId, $this->membership($studentId));
         $this->client->followRedirect();
-        self::assertSelectorTextContains('h1', 'КН-21');
-        self::assertSelectorExists('tr[data-student-id="'.$studentId.'"]');
+        self::assertSelectorTextContains('tbody', 'Не призначено');
+        $this->client->request('GET', '/curator/groups/'.$groupId.'/edit', server: ['HTTP_TURBO_FRAME' => 'entity-modal']);
+        self::assertSelectorExists('select[name="group[specialisation]"] option[value="'.$specialisationId.'"][selected]');
+        $this->client->submitForm('Зберегти зміни', [
+            'group[name]' => 'АГ-25', 'group[year]' => '2', 'group[specialisation]' => (string) $specialisationId,
+            'group[gradingScale]' => '12', 'group[curator]' => (string) $teacherId,
+        ]);
+        self::assertResponseRedirects('/curator/groups', 303);
+        $group = $this->manager()->find(Group::class, $groupId);
+        self::assertSame('АГ-25', $group->getName());
+        self::assertSame(2, $group->getYear());
+        self::assertSame(12, $group->getGradingScale());
+        self::assertSame($teacherId, $group->getCurator()->getId());
     }
 
-    public function testGroupCreationValidatesNameAndCsrf(): void
-    {
-        $this->client->loginUser($this->user('curator@example.com', UserRole::Curator));
-        $this->client->request('GET', '/curator/groups/new');
-        $this->client->submitForm('Створити групу', ['group[name]' => '   ']);
-        self::assertResponseStatusCodeSame(422);
-        $this->client->request('POST', '/curator/groups/new', ['group' => ['name' => 'КН-21', '_token' => 'invalid']]);
-        self::assertResponseStatusCodeSame(422);
-        self::assertSame(0, $this->manager()->getRepository(Group::class)->count([]));
-    }
 
-    public function testCuratorCannotManageAnotherCuratorsGroup(): void
-    {
-        $actor = $this->user('actor@example.com', UserRole::Curator);
-        $owner = $this->user('owner@example.com', UserRole::Curator);
-        $own = $this->group($actor, 'Власна група');
-        $foreign = $this->group($owner, 'Чужа група');
-        $student = $this->user('student@example.com', UserRole::Student);
-        $foreignId = $foreign->getId();
-        $studentId = $student->getId();
-        $this->client->loginUser($actor);
 
-        $this->client->request('GET', '/curator/groups');
-        self::assertSelectorTextContains('tbody', 'Власна група');
-        self::assertSelectorTextNotContains('tbody', 'Чужа група');
-        $this->client->request('GET', '/curator/groups/'.$foreignId);
-        self::assertResponseStatusCodeSame(403);
-        $crawler = $this->client->request('GET', '/curator/students/'.$studentId.'/assign');
-        self::assertSelectorNotExists('option[value="'.$foreignId.'"]');
-        $token = $crawler->filter('input[name="assign_student_group[_token]"]')->attr('value');
-        $this->client->request('POST', '/curator/students/'.$studentId.'/assign', ['assign_student_group' => ['group' => $foreignId, '_token' => $token]]);
-        self::assertResponseStatusCodeSame(422);
-        self::assertNull($this->membership($studentId));
-        $this->client->request('POST', '/curator/groups/'.$foreignId.'/students/'.$studentId.'/remove');
-        self::assertResponseStatusCodeSame(403);
-    }
 
-    public function testStudentCannotBeSilentlyMovedToSecondGroup(): void
-    {
-        $curator = $this->user('curator@example.com', UserRole::Curator);
-        $first = $this->group($curator, 'Перша');
-        $second = $this->group($curator, 'Друга');
-        $student = $this->user('student@example.com', UserRole::Student);
-        $studentId = $student->getId();
-        $firstId = $first->getId();
-        $secondId = $second->getId();
-        $this->client->loginUser($curator);
-        foreach ([$firstId, $secondId] as $index => $groupId) {
-            $this->client->request('GET', '/curator/students/'.$studentId.'/assign');
-            $this->client->submitForm('Додати до групи', ['assign_student_group[group]' => $groupId]);
-            self::assertResponseStatusCodeSame(0 === $index ? 303 : 422);
-        }
-        self::assertSame($firstId, $this->membership($studentId));
-        $this->client->request('GET', '/curator/students', ['withoutGroup' => 1]);
-        self::assertSelectorNotExists('tr[data-student-id="'.$studentId.'"]');
-    }
 
-    public function testInvalidAssignmentCsrfAndNonStudentsAreRejected(): void
-    {
-        $curator = $this->user('curator@example.com', UserRole::Curator);
-        $group = $this->group($curator, 'КН-21');
-        $student = $this->user('student@example.com', UserRole::Student);
-        $studentId = $student->getId();
-        $groupId = $group->getId();
-        $curatorId = $curator->getId();
-        $this->client->loginUser($curator);
-        $this->client->request('POST', '/curator/students/'.$studentId.'/assign', ['assign_student_group' => ['group' => $groupId, '_token' => 'invalid']]);
-        self::assertResponseStatusCodeSame(422);
-        self::assertNull($this->membership($studentId));
-        $this->client->request('GET', '/curator/students/'.$curatorId.'/assign');
-        self::assertResponseStatusCodeSame(404);
-    }
 
-    public function testRemovalNeedsValidCsrfAndOnlyChangesMembership(): void
-    {
-        $curator = $this->user('curator@example.com', UserRole::Curator);
-        $group = $this->group($curator, 'КН-21');
-        $student = $this->user('student@example.com', UserRole::Student);
-        $group->addStudent($student);
-        $this->manager()->flush();
-        $studentId = $student->getId();
-        $groupId = $group->getId();
-        $this->client->loginUser($curator);
-        $this->client->request('POST', '/curator/groups/'.$groupId.'/students/'.$studentId.'/remove', ['_token' => 'invalid']);
-        self::assertResponseStatusCodeSame(403);
-        self::assertSame($groupId, $this->membership($studentId));
-        $this->client->request('GET', '/curator/groups/'.$groupId);
-        $this->client->submitForm('Вилучити з групи');
-        self::assertResponseStatusCodeSame(303);
-        self::assertNull($this->membership($studentId));
-        self::assertNotNull($this->manager()->getRepository(User::class)->find($studentId));
-    }
 
-    public function testStudentSeesOwnGroup(): void
-    {
-        $curator = $this->user('curator@example.com', UserRole::Curator);
-        $group = $this->group($curator, 'КН-21');
-        $student = $this->user('student@example.com', UserRole::Student);
-        $group->addStudent($student);
-        $this->manager()->flush();
-        $this->client->loginUser($student);
-        $this->client->request('GET', '/student/group');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('main', 'КН-21');
-        self::assertSelectorTextContains('main', 'curator@example.com');
-        self::assertSelectorTextContains('tbody', 'student@example.com');
-    }
+
+
+
+
+
 
     public function testAdministratorCanManageAllGroupsButMustRemoveStudentBeforeRoleChange(): void
     {

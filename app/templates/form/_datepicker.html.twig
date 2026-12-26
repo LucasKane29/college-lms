@@ -1,0 +1,9 @@
+<div class="datepicker-field" data-ui="datepicker-field" data-controller="datepicker"
+     data-datepicker-mode-value="{{ mode }}" data-datepicker-seconds-value="{{ seconds|default(false) ? 'true' : 'false' }}"
+     data-action="datepicker:sync->datepicker#sync turbo:before-cache@document->datepicker#teardown">
+    {{ control }}
+    <button class="datepicker-toggle" type="button" hidden data-datepicker-target="toggle" data-action="datepicker#toggle"
+            aria-label="{{ mode == 'time' ? 'Вибрати час' : (mode == 'datetime' ? 'Вибрати дату й час' : 'Вибрати дату') }}" aria-expanded="false">
+        {% include 'layouts/_menu_icon.html.twig' with {icon: mode == 'time' ? 'clock' : 'calendar'} only %}
+    </button>
+</div>

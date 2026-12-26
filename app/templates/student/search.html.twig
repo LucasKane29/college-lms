@@ -1,0 +1,9 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Пошук · College LMS{% endblock %}
+{% block workspace_content %}
+<h1 class="mb-5 text-2xl font-bold">Результати пошуку</h1>
+<form class="mb-6 flex max-w-xl gap-2" action="{{ path('app_student_search') }}" method="get" role="search">
+    <input class="search-input min-w-0 flex-1" type="search" name="q" value="{{ query }}" maxlength="150" aria-label="Запит" placeholder="Дисципліни, заняття, завдання, люди"><button class="button">Знайти</button>
+</form>
+<div class="grid items-start gap-4 md:grid-cols-2">{% for label, items in results %}<section class="panel"><h2 class="panel-title">{{ label }}</h2><ul class="space-y-2 text-sm">{% for item in items %}<li><a class="hover:underline" href="{{ item.url }}">{{ item.title }}</a></li>{% endfor %}</ul></section>{% else %}<p class="text-sm text-zinc-500">{{ query ? 'За вашим запитом нічого не знайдено.' : 'Введіть назву або ім’я для пошуку.' }}</p>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% set id = 'schedule-period-' ~ name %}
+<div class="flex min-w-0 flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+    <label for="{{ id }}">{{ label }}</label>
+    {% set control %}
+        <input id="{{ id }}" class="datepicker-input" type="date" lang="uk" name="{{ name }}" value="{{ value|date('Y-m-d') }}" required
+               {% if live|default(false) %}data-schedule-editor-target="{{ name }}" data-action="change->schedule-editor#period"{% endif %}>
+    {% endset %}
+    {% include 'form/_datepicker.html.twig' with {control: control, mode: 'date'} only %}
+</div>

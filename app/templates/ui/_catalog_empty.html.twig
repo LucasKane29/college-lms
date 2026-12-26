@@ -1,0 +1,5 @@
+<div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 px-4 py-14 text-center dark:border-[#1F1F23]" data-catalog-target="empty"{% if hasRows %} hidden{% endif %}>
+    <span class="text-zinc-500 [&_svg]:size-6">{% include 'layouts/_menu_icon.html.twig' with {icon: 'search-empty'} only %}</span>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400" role="status" data-catalog-target="message">{{ message }}</p>
+    <button class="group-search-reset" type="button" data-catalog-target="reset" data-action="catalog#reset" hidden>Скинути фільтри</button>
+</div>

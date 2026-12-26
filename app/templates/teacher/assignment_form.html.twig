@@ -1,0 +1,6 @@
+{% extends 'ui/form_layout.html.twig' %}
+{% block title %}{{ assignment.id ? 'Редагувати завдання' : 'Нове завдання' }} · College LMS{% endblock %}
+{% block form_content %}
+<h1>{{ assignment.id ? 'Редагувати завдання' : 'Нове завдання' }} · {{ assignment.kind == 'file' ? 'Файл' : 'Текст' }}</h1><p class="mb-5 text-sm text-zinc-500">{{ assignment.lesson.name }}</p>
+{{ form_start(assignmentForm, {attr: {'data-reload-after-create': assignment.id ? 'false' : 'true'}}) }}{{ form_errors(assignmentForm) }}{{ form_row(assignmentForm.title) }}{{ form_row(assignmentForm.description) }}{{ form_row(assignmentForm.deadline) }}{% if assignmentForm.allowedFormats is defined %}{{ form_row(assignmentForm.allowedFormats) }}{% endif %}<button class="button" type="submit">{{ assignment.id ? 'Зберегти' : 'Створити завдання' }}</button>{{ form_end(assignmentForm) }}
+{% endblock %}

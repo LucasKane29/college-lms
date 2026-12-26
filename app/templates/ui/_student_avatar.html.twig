@@ -1,0 +1,3 @@
+<span class="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-100 text-xs font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+    {% if student.photoPath %}<img src="{{ path('app_student_photo', {id: student.id, v: student.photoPath}) }}" class="size-full object-cover" loading="lazy" alt="Фото студента {{ student.fullName }}">{% else %}{{ student.initials }}{% endif %}
+</span>

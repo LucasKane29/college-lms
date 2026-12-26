@@ -1,0 +1,13 @@
+{{ form_label(field) }}{{ form_errors(field) }}
+<details class="relative" data-controller="multi-select" data-multi-select-placeholder-value="{{ placeholder }}" data-action="click@window->multi-select#outside keydown.esc->multi-select#close">
+    <summary class="search-input flex cursor-pointer list-none items-center justify-between gap-2"><span class="truncate" data-multi-select-target="label">{{ placeholder }}</span><span aria-hidden="true">⌄</span></summary>
+    <div class="absolute z-30 mt-1 max-h-64 w-full space-y-2 overflow-auto rounded-md border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-800 dark:bg-[#0F0F12]">
+        {% if field.vars.expanded %}
+        {% for choice in field %}<label class="flex items-center gap-2 text-sm">{{ form_widget(choice, {attr: {'data-multi-select-target': 'input', 'data-label': choice.vars.label, 'data-action': 'change->multi-select#update'}}) }}{{ choice.vars.label }}</label>{% else %}<p class="text-sm text-zinc-500">Немає варіантів</p>{% endfor %}
+        {% else %}
+            {{ form_widget(field, {attr: {class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', 'data-multi-select-target': 'select'}}) }}
+            {% for choice in field.vars.choices %}<label class="flex items-center gap-2 text-sm"><input type="checkbox" value="{{ choice.value }}"{% if choice.value in field.vars.value %} checked{% endif %} data-multi-select-target="input" data-label="{{ choice.label }}" data-action="change->multi-select#update">{{ choice.label }}</label>{% endfor %}
+        {% endif %}
+    </div>
+</details>
+{% do field.setRendered %}

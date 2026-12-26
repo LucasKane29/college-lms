@@ -26,6 +26,46 @@ class Discipline
     #[Assert\Length(max: 5000, maxMessage: 'Опис має містити до {{ limit }} символів.')]
     private ?string $description = null;
 
+    #[ORM\Column(length: 2048, nullable: true)]
+    #[Assert\Length(max: 2048)]
+    #[Assert\Url(protocols: ['http', 'https'], requireTld: true)]
+    private ?string $videoConferenceUrl = null;
+
+    #[ORM\Column(type: 'json', nullable: true)]
+    #[Assert\Count(max: 100)]
+    #[Assert\All([new Assert\Collection(fields: [
+        'title' => [new Assert\NotBlank(), new Assert\Length(max: 255)],
+        'url' => [new Assert\NotBlank(), new Assert\Length(max: 2048), new Assert\Url(protocols: ['http', 'https'], requireTld: true)],
+    ])])]
+    private ?array $literature = [];
+
+    public function getVideoConferenceUrl(): ?string { return $this->videoConferenceUrl; }
+    public function setVideoConferenceUrl(?string $url): static { $this->videoConferenceUrl = trim($url ?? '') ?: null; return $this; }
+    public function getLiterature(): array { return $this->literature ?? []; }
+    public function setLiterature(array $literature): static { $this->literature = array_values($literature); return $this; }
+
+    #[ORM\Column(length: 80, options: ['default' => ''])]
+    #[Assert\Length(max: 80)]
+    #[Assert\NotBlank(message: 'Вкажіть аудиторію.', groups: ['discipline_details'])]
+    private string $room = '';
+    #[ORM\Column(options: ['default' => 60])]
+    #[Assert\Range(min: 1, max: 2000)]
+    private int $hours = 60;
+    #[ORM\Column(options: ['default' => 0])]
+    #[Assert\Range(min: 0, max: 100)]
+    private int $progress = 0;
+    #[ORM\Column(name: 'avg_score', nullable: true)]
+    private ?float $averageScore = null;
+
+    public function getRoom(): string { return $this->room; }
+    public function setRoom(string $room): static { $this->room = trim($room); return $this; }
+    public function getHours(): int { return $this->hours; }
+    public function setHours(int $hours): static { $this->hours = $hours; return $this; }
+    public function getProgress(): int { return $this->progress; }
+    public function setProgress(int $progress): static { $this->progress = $progress; return $this; }
+    public function getAverageScore(): ?float { return $this->averageScore; }
+    public function setAverageScore(?float $score): static { $this->averageScore = $score; return $this; }
+
     /** @var Collection<int, User> */
     #[ORM\ManyToMany(targetEntity: User::class)]
     #[ORM\JoinTable(name: 'discipline_teachers')]

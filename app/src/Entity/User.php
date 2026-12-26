@@ -40,7 +40,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?string $phoneNumber = null;
 
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
-    #[Assert\NotBlank(message: 'Вкажіть дату народження.', groups: ['registration'])]
+    #[Assert\NotBlank(message: 'Вкажіть дату народження.', groups: ['registration', 'student_details'])]
     #[Assert\LessThanOrEqual('today', message: 'Дата народження не може бути в майбутньому.')]
     private ?\DateTimeImmutable $birthDate = null;
 
@@ -60,6 +60,36 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $lastActivityAt = null;
+
+    #[ORM\Column(length: 120, options: ['default' => ''])]
+    #[Assert\Length(max: 120)]
+    #[Assert\NotBlank(message: 'Вкажіть посаду.', groups: ['teacher_details'])]
+    private string $position = '';
+
+    #[ORM\Column(length: 160, options: ['default' => ''])]
+    #[Assert\Length(max: 160)]
+    #[Assert\NotBlank(message: 'Вкажіть циклову комісію.', groups: ['teacher_details'])]
+    private string $department = '';
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $photoPath = null;
+
+    public function getPosition(): string { return $this->position; }
+    public function setPosition(string $position): static { $this->position = trim($position); return $this; }
+    public function getDepartment(): string { return $this->department; }
+    public function setDepartment(string $department): static { $this->department = trim($department); return $this; }
+    public function getPhotoPath(): ?string { return $this->photoPath; }
+    public function setPhotoPath(?string $photoPath): static { $this->photoPath = $photoPath; return $this; }
+    public function getInitials(): string
+    {
+        return mb_strtoupper(implode('', array_map(static fn ($part) => mb_substr($part, 0, 1), array_slice(preg_split('/\s+/u', trim($this->fullName)) ?: [], 0, 2))));
+    }
+
+    public function transferStudentToGroup(?Group $group): void
+    {
+        if (UserRole::Student !== $this->getRole()) throw new \DomainException('Лише студента можна зарахувати до групи.');
+        $this->studentGroup = $group;
+    }
 
     public function __construct()
     {

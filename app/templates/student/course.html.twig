@@ -1,0 +1,41 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}{{ course.name }} · College LMS{% endblock %}
+{% block workspace_content %}
+<header class="mb-6 flex items-center gap-3"><span class="rounded-xl bg-zinc-900 p-3 text-white dark:bg-zinc-100 dark:text-zinc-900">{% include 'layouts/_menu_icon.html.twig' with {icon: 'book'} only %}</span><h1 class="text-2xl font-bold">{{ course.name }}</h1></header>
+<div class="grid items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
+    <aside class="space-y-4">
+        <section class="panel"><h2 class="panel-title">Викладачі</h2><ul class="space-y-3">{% for teacher in course.teachers %}<li><p class="text-sm font-medium">{{ teacher.fullName }}</p><p class="text-xs text-zinc-500">{{ teacher.position }}</p><a class="text-xs underline" href="mailto:{{ teacher.email }}">{{ teacher.email }}</a></li>{% else %}<li class="text-sm text-zinc-500">Викладача ще не призначено.</li>{% endfor %}</ul></section>
+        {% set graded = tasks|filter(row => row.status == 'graded')|length %}
+        {% set pending = tasks|filter(row => row.status in ['todo', 'overdue'])|length %}
+        <dl class="grid grid-cols-2 gap-3">{% for label, value in {'Поточний бал': average ?? '—', 'Прогрес': course.progress ~ '%', 'Оцінено завдань': graded ~ ' / ' ~ tasks|length, 'Очікують здачі': pending} %}<div class="panel"><dt class="text-xs text-zinc-500">{{ label }}</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ value }}</dd></div>{% endfor %}</dl>
+    </aside>
+    <div class="space-y-5">
+        {% if course.description %}<p class="panel whitespace-pre-wrap text-sm">{{ course.description }}</p>{% endif %}
+        {% include 'discipline/_resources.html.twig' with {discipline: course} only %}
+        <section aria-label="Заняття дисципліни" class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+            <table class="v0-table w-full text-left text-sm">
+                <thead><tr><th>№</th><th>Заняття</th><th>Дата</th><th>Тип</th><th>Матеріали</th><th>Завдання</th></tr></thead>
+                <tbody>{% for slot in lessons %}<tr data-schedule-id="{{ slot.id }}">
+                    <td>{{ loop.index }}</td><td>{{ slot.topic ? slot.topic.name : course.name }}</td><td class="whitespace-nowrap">{{ slot.lessonDate|date('d.m.Y') }} · {{ slot.pair.romanNumber }}</td><td>{% include 'ui/_lesson_kind.html.twig' with {kind: slot.kind} only %}</td>
+                    <td>{% if slot.topic %}<a class="button button-secondary button-sm" href="{{ path('app_lesson_show', {id: slot.topic.id}) }}">Матеріали</a>{% else %}—{% endif %}</td>
+                    <td>{% if slot.topic %}<ul class="space-y-1">{% for row in tasks|filter(row => row.task.lesson.id == slot.topic.id) %}<li><a class="underline" href="{{ path(row.quiz ? 'app_lesson_quiz_show' : 'app_student_assignment', {id: row.task.id}) }}">{{ row.task.title }}</a></li>{% else %}<li>—</li>{% endfor %}</ul>{% else %}—{% endif %}</td>
+                </tr>{% endfor %}
+                {% for topic in sharedTopics %}
+                    <tr data-shared-topic-id="{{ topic.id }}">
+                        <td>{{ lessons|length + loop.index }}</td>
+                        <td>{{ topic.name }}</td>
+                        <td class="text-xs text-zinc-500">Поза розкладом групи</td>
+                        <td>—</td>
+                        <td><a class="button button-secondary button-sm" href="{{ path('app_lesson_show', {id: topic.id}) }}">Матеріали</a></td>
+                        <td><ul class="space-y-1">{% for row in tasks|filter(row => row.task.lesson.id == topic.id) %}
+                            <li><a class="underline" href="{{ path(row.quiz ? 'app_lesson_quiz_show' : 'app_student_assignment', {id: row.task.id}) }}">{{ row.task.title }}</a></li>
+                        {% else %}<li>—</li>{% endfor %}</ul></td>
+                    </tr>
+                {% endfor %}
+                {% if lessons is empty and sharedTopics is empty %}<tr><td colspan="6" class="text-zinc-500">Занять і матеріалів поки немає.</td></tr>{% endif %}
+                </tbody>
+            </table>
+        </section>
+    </div>
+</div>
+{% endblock %}

@@ -5,7 +5,6 @@ namespace App\Controller;
 use App\Entity\LessonTopic;
 use App\Entity\LessonAttachment;
 use App\Entity\LessonQuiz;
-use App\Entity\Schedule;
 use App\Form\LessonContentType;
 use App\Form\LessonAttachmentType;
 use App\Security\LessonVoter;
@@ -37,7 +36,7 @@ final class LessonController extends AbstractController
             if (!$actor->getStudentGroup()) {
                 $query->andWhere('1 = 0');
             } else {
-                $query->andWhere(':group MEMBER OF d.groups')->andWhere('EXISTS (SELECT s.id FROM '.Schedule::class.' s WHERE s.topic = l AND s.group = :group AND s.discipline = d)')->setParameter('group', $actor->getStudentGroup());
+                $query->andWhere(':group MEMBER OF d.groups')->andWhere('l.published = true')->setParameter('group', $actor->getStudentGroup());
             }
         }
         $paginator = new Paginator($query->getQuery(), fetchJoinCollection: true);
@@ -48,7 +47,7 @@ final class LessonController extends AbstractController
     }
 
     #[Route('/lessons/{id}', name: 'app_lesson_show', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function show(int $id, EntityManagerInterface $manager): Response
+    public function show(int $id, EntityManagerInterface $manager, LessonFileStorage $files): Response
     {
         $lesson = $this->lesson($id, $manager, LessonVoter::VIEW);
         $quizFilter = ['lesson' => $lesson];
@@ -56,6 +55,8 @@ final class LessonController extends AbstractController
 
         return $this->render('lesson/show.html.twig', [
             'lesson' => $lesson,
+            'fileSizes' => $this->fileSizes($lesson, $manager, $files),
+            'assignments' => $this->isGranted(LessonVoter::EDIT, $lesson) ? $manager->getRepository(\App\Entity\Assignment::class)->findBy(['lesson' => $lesson], ['id' => 'ASC']) : [],
             'materials' => $manager->getRepository(LessonAttachment::class)->findBy(['lesson' => $lesson], ['id' => 'ASC']),
             'quizzes' => $manager->getRepository(LessonQuiz::class)->findBy($quizFilter, ['id' => 'ASC']),
         ]);
@@ -65,7 +66,7 @@ final class LessonController extends AbstractController
     public function edit(int $id, Request $request, EntityManagerInterface $manager): Response
     {
         $lesson = $this->lesson($id, $manager, LessonVoter::EDIT);
-        $form = $this->createForm(LessonContentType::class, $lesson);
+        $form = $this->createForm(LessonContentType::class, $lesson, ['action' => $this->generateUrl('app_lesson_edit', ['id' => $id])]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $manager->flush();
@@ -85,10 +86,12 @@ final class LessonController extends AbstractController
             $lesson = $material->getLesson(); $this->denyAccessUnlessGranted(LessonVoter::EDIT, $lesson);
         } else {
             $lesson = $this->lesson($id, $manager, LessonVoter::EDIT);
-            $material = (new LessonAttachment())->setLesson($lesson);
+            $material = (new LessonAttachment())->setLesson($lesson)->setKind('file');
         }
         $oldFile = $material->getStorageName();
-        $form = $this->createForm(LessonAttachmentType::class, $material);
+        $form = $this->createForm(LessonAttachmentType::class, $material, ['action' => $materialId !== null
+            ? $this->generateUrl('app_lesson_material_edit', ['materialId' => $materialId])
+            : $this->generateUrl('app_lesson_material_new', ['id' => $id])]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $upload = $form->get('upload')->getData();
@@ -142,6 +145,34 @@ final class LessonController extends AbstractController
         $manager->remove($material); $manager->flush(); $files->remove($filename);
 
         return $this->redirectToRoute('app_lesson_show', ['id' => $lessonId], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/lesson-materials/{id}/view', name: 'app_lesson_material_view', requirements: ['id' => '\\d+'], methods: ['GET'])]
+    public function viewMaterial(int $id, EntityManagerInterface $manager, LessonFileStorage $files): Response
+    {
+        $material = $manager->find(LessonAttachment::class, $id) ?? throw $this->createNotFoundException();
+        $this->denyAccessUnlessGranted(LessonVoter::VIEW, $material->getLesson());
+        if ($material->getKind() === 'link') return $this->redirect($material->getUrl());
+        if ($material->getKind() === 'note') return $this->render('lesson/material_view.html.twig', ['material' => $material]);
+        if (!$material->getStorageName() || !is_file($path = $files->path($material->getStorageName()))) throw $this->createNotFoundException();
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        if (!in_array($mime, ['application/pdf', 'text/plain', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) return $this->download($id, $manager, $files);
+        $response = new BinaryFileResponse($path);
+        $response->headers->set('Content-Type', $mime);
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $material->getOriginalName() ?? 'material', 'material');
+        return $response;
+    }
+
+    private function fileSizes(LessonTopic $lesson, EntityManagerInterface $manager, LessonFileStorage $files): array
+    {
+        $sizes = [];
+        foreach ($manager->getRepository(LessonAttachment::class)->findBy(['lesson' => $lesson]) as $material) {
+            if ($material->getStorageName() && is_file($path = $files->path($material->getStorageName()))) $sizes[$material->getId()] = filesize($path);
+        }
+        return $sizes;
     }
 
     private function lesson(int $id, EntityManagerInterface $manager, string $permission): LessonTopic

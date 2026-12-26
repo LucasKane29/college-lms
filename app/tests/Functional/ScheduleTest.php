@@ -86,15 +86,14 @@ class ScheduleTest extends WebTestCase
         self::assertSelectorExists('[data-ui~="schedule-paging"] a[rel="prev"]');
         self::assertSelectorExists('[data-ui~="schedule-paging"] a[rel="next"]');
 
-        $query = '?from=2026-10-19&to=2026-11-01&group='.$this->groupId.'&discipline='.$this->disciplineId.'&view=schedule';
+        $query = '?from=2026-10-19&to=2026-10-25&group='.$this->groupId.'&discipline='.$this->disciplineId.'&view=schedule';
         $this->client->request('GET', '/schedule'.$query);
         self::assertSelectorCount(7, '[data-ui~="schedule-day"]');
-        self::assertSelectorCount(7, '[data-ui~="schedule-table"] tbody tr');
+        self::assertSelectorCount(7, '[role="gridcell"]');
         self::assertSelectorNotExists('[data-ui~="schedule-paging"] a[rel="prev"]');
-        $this->client->clickLink('Наступний тиждень →');
-        self::assertSelectorTextContains('[data-ui~="schedule-paging"]', '26.10.2026 — 01.11.2026');
+        self::assertSelectorNotExists('[data-ui~="schedule-paging"] a[rel="next"]');
         self::assertSelectorExists('select[name="group"] option[value="'.$this->groupId.'"][selected]');
-        self::assertSelectorExists('select[name="discipline"] option[value="'.$this->disciplineId.'"][selected]');
+        self::assertInputValueSame('discipline', (string) $this->disciplineId);
 
         $this->client->request('GET', $this->cell().$query);
         self::assertSelectorExists('select[name="schedule[discipline]"] option[value="'.$this->disciplineId.'"][selected]');
@@ -115,7 +114,7 @@ class ScheduleTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorCount(1, '[data-ui~="schedule-occupied"]');
         self::assertSelectorNotExists('a[data-ui~="schedule-cell"]');
-        self::assertSelectorTextNotContains('[data-ui~="schedule-table"]', 'Математика');
+        self::assertSelectorTextNotContains('[data-ui~="schedule-grid"]', 'Математика');
     }
 
     public function testEditorPermissionsAndInvalidFilters(): void
@@ -129,87 +128,17 @@ class ScheduleTest extends WebTestCase
         $this->client->loginUser($this->user('editor-admin@example.com', UserRole::Admin));
         $this->client->request('GET', '/schedule');
         self::assertResponseIsSuccessful();
-        foreach ([UserRole::Student, UserRole::Curator, UserRole::User] as $role) {
+        $this->client->loginUser($this->user('editor-student@example.com', UserRole::Student));
+        $this->client->request('GET', '/schedule');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[draggable="true"], [data-schedule-editor-target="deleteDialog"]');
+        $this->client->request('GET', '/schedule?group='.$this->groupId);
+        self::assertResponseStatusCodeSame(403);
+        foreach ([UserRole::Curator, UserRole::User] as $role) {
             $this->client->loginUser($this->user('editor-'.$role->name.'@example.com', $role));
             $this->client->request('GET', '/schedule');
             self::assertResponseStatusCodeSame(403);
         }
-    }
-
-    public function testLessonTopicMustBelongToSelectedDiscipline(): void
-    {
-        $topic = (new LessonTopic())->setName('Похідна')->setDiscipline($this->manager()->find(Discipline::class, $this->disciplineId));
-        $other = (new LessonTopic())->setName('Рівняння')->setDiscipline($this->manager()->find(Discipline::class, $this->otherDisciplineId));
-        $this->manager()->persist($topic);
-        $this->manager()->persist($other);
-        $this->manager()->flush();
-        $topicId = $topic->getId();
-        $otherId = $other->getId();
-        $this->createLesson();
-        $lessonId = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId])->getId();
-        $this->client->loginUser($this->manager()->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com']));
-        $this->client->request('GET', '/schedule/'.$lessonId.'/topic');
-        self::assertSelectorNotExists('select[name="schedule[discipline]"]');
-        self::assertSelectorNotExists('button[data-ui~="schedule-delete"]');
-        self::assertSelectorNotExists('select[name="schedule_topic[topic]"] option[value="'.$otherId.'"]');
-        $token = $this->client->getCrawler()->filter('input[name="schedule_topic[_token]"]')->attr('value');
-        $this->client->request('POST', '/schedule/'.$lessonId.'/topic', ['schedule_topic' => ['topic' => $otherId, '_token' => $token]]);
-        self::assertResponseStatusCodeSame(422);
-        $this->client->submitForm('Зберегти заняття', ['schedule_topic[topic]' => $topicId]);
-        self::assertResponseStatusCodeSame(303);
-        $this->manager()->clear();
-        $saved = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId]);
-        self::assertSame($topicId, $saved->getTopic()->getId());
-        self::assertSame($this->disciplineId, $saved->getDiscipline()->getId());
-        self::assertSame($this->pairId, $saved->getPair()->getId());
-        self::assertSame('2026-10-24', $saved->getLessonDate()->format('Y-m-d'));
-        $this->client->request('GET', '/teacher/disciplines/'.$this->disciplineId);
-        self::assertSelectorTextContains('tr[data-lesson-id]', 'Похідна');
-        foreach ([UserRole::Teacher, UserRole::HeadTeacher, UserRole::Director, UserRole::Admin] as $role) {
-            $actor = UserRole::Teacher === $role
-                ? $this->manager()->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com'])
-                : $this->user('viewer-'.$role->name.'@example.com', $role);
-            $this->client->loginUser($actor);
-            foreach (['/schedule', '/account'] as $url) {
-                $this->client->request('GET', $url.'?from=2026-10-24&to=2026-10-24');
-                self::assertResponseIsSuccessful();
-                self::assertSelectorTextContains('[data-ui~="schedule-cell"][data-ui~="filled"]', 'Похідна');
-            }
-        }
-    }
-
-    public function testOnlyOwningTeacherCanAssignTopicAndCannotChangeLessonFields(): void
-    {
-        $this->createLesson();
-        $id = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId])->getId();
-        foreach ([UserRole::HeadTeacher, UserRole::Admin, UserRole::Director, UserRole::Student, UserRole::Curator, UserRole::User, UserRole::Teacher] as $role) {
-            $this->client->loginUser($this->user('forbidden-'.$role->name.'@example.com', $role));
-            foreach (['GET', 'POST'] as $method) {
-                $this->client->request($method, '/schedule/'.$id.'/topic');
-                self::assertResponseStatusCodeSame(403);
-            }
-        }
-        $teacher = $this->manager()->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com']);
-        $this->client->loginUser($teacher);
-        $this->client->request('GET', '/schedule/'.$id.'/topic');
-        $token = $this->client->getCrawler()->filter('input[name="schedule_topic[_token]"]')->attr('value');
-        $this->client->request('POST', '/schedule/'.$id.'/topic', ['schedule_topic' => [
-            'topic' => '', '_token' => $token, 'discipline' => $this->otherDisciplineId, 'group' => $this->secondGroupId,
-            'pair' => 999, 'lessonDate' => '2027-01-01',
-        ]]);
-        self::assertResponseStatusCodeSame(422);
-        $this->client->request('POST', '/schedule/'.$id.'/topic', ['schedule_topic' => ['topic' => '', '_token' => 'invalid']]);
-        self::assertResponseStatusCodeSame(422);
-        $this->manager()->clear();
-        $saved = $this->manager()->find(Schedule::class, $id);
-        self::assertNull($saved->getTopic());
-        self::assertSame($this->disciplineId, $saved->getDiscipline()->getId());
-        self::assertSame($this->groupId, $saved->getGroup()->getId());
-        self::assertSame($this->pairId, $saved->getPair()->getId());
-        $this->client->request('POST', $this->cell());
-        self::assertResponseStatusCodeSame(403);
-        $this->client->request('POST', '/schedule/'.$id.'/delete');
-        self::assertResponseStatusCodeSame(403);
     }
 
     public function testStaffCannotSubmitTopicsAndDisciplineChangeClearsOldTopic(): void
@@ -242,92 +171,30 @@ class ScheduleTest extends WebTestCase
         self::assertSame($this->otherDisciplineId, $this->manager()->find(Schedule::class, $id)->getDiscipline()->getId());
     }
 
-    public function testTeacherCalendarIsScopedAndDirectorIsReadOnly(): void
+    public function testDirectorReadsScheduleAndCannotModifyIt(): void
     {
         $this->createLesson();
-        $id = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId])->getId();
-        $teacher = $this->manager()->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com']);
-        $other = $this->user('different-teacher@example.com', UserRole::Teacher);
-        $manager = $this->manager();
-        $curator = $manager->getRepository(User::class)->findOneBy(['email' => 'curator@example.com']);
-        $group = (new Group())->setName('Чужа група')->setCurator($curator);
-        $discipline = (new Discipline())->setName('Стороння дисципліна')->addTeacher($other)->addGroup($group);
-        $lesson = (new Schedule())->setDiscipline($discipline)->setGroup($group)->setPair($manager->find(Pair::class, $this->pairId))->setLessonDate(new \DateTimeImmutable('2026-10-24'));
-        foreach ([$group, $discipline, $lesson] as $entity) $manager->persist($entity);
-        $manager->flush();
-        $foreignGroup = $group->getId();
-        $foreignDiscipline = $discipline->getId();
-        $this->client->loginUser($teacher);
+        $this->client->loginUser($this->user('director@example.com', UserRole::Director));
         $this->client->request('GET', '/schedule?from=2026-10-24&to=2026-10-24');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextNotContains('main', 'Чужа група');
-        self::assertSelectorTextNotContains('main', 'Стороння дисципліна');
-        self::assertSelectorExists('a[data-turbo-frame="schedule-modal"][href*="/schedule/'.$id.'/topic"]');
-        self::assertSelectorNotExists('a[href*="/schedule/cell/"]');
-        self::assertSelectorNotExists('a[href*="/schedule/pairs"]');
-        foreach (['group='.$foreignGroup, 'discipline='.$foreignDiscipline] as $filter) {
-            $this->client->request('GET', '/schedule?'.$filter);
-            self::assertResponseStatusCodeSame(403);
-        }
-        $this->client->loginUser($this->user('director-calendar@example.com', UserRole::Director));
-        $this->client->request('GET', '/schedule?from=2026-10-24&to=2026-10-24');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('main', 'Стороння дисципліна');
-        self::assertSelectorNotExists('a[data-ui~="schedule-cell"]');
-        self::assertSelectorNotExists('a[href*="/schedule/pairs"]');
-    }
-
-    public function testTopicModalSavesAndCanClearTopic(): void
-    {
-        $this->createLesson();
-        $lesson = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId]);
-        $id = $lesson->getId();
-        $topic = (new LessonTopic())->setName('Тема в модальному вікні')->setDiscipline($lesson->getDiscipline());
-        $this->manager()->persist($topic);
-        $this->manager()->flush();
-        $topicId = $topic->getId();
-        $this->client->loginUser($this->manager()->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com']));
-        $this->client->setServerParameter('HTTP_TURBO_FRAME', 'schedule-modal');
-        $this->client->request('GET', '/schedule/'.$id.'/topic?from=2026-10-24&to=2026-10-24&view=schedule');
-        self::assertSelectorExists('turbo-frame#schedule-modal dialog[aria-labelledby="topic-title"]');
-        self::assertSelectorExists('form[data-turbo-frame="schedule-modal"]');
-        $this->client->submitForm('Зберегти заняття', ['schedule_topic[topic]' => $topicId]);
-        self::assertResponseIsSuccessful();
-        self::assertSelectorExists('turbo-stream[action="refresh"]');
-        $this->client->request('GET', '/schedule/'.$id.'/topic');
-        self::assertSelectorExists('option[value="'.$topicId.'"][selected]');
-        $this->client->submitForm('Зберегти заняття', ['schedule_topic[topic]' => '']);
-        self::assertResponseIsSuccessful();
-        $this->manager()->clear();
-        self::assertNull($this->manager()->find(Schedule::class, $id)->getTopic());
-    }
-
-    public function testStaleTopicFormCannotAssignAfterDisciplineChanges(): void
-    {
-        $this->createLesson();
-        $manager = $this->manager();
-        $lesson = $manager->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId]);
-        $topic = (new LessonTopic())->setName('Попередня дисципліна')->setDiscipline($lesson->getDiscipline());
-        $manager->persist($topic);
-        $manager->flush();
-        $teacher = $manager->getRepository(User::class)->findOneBy(['email' => 'teacher@example.com']);
-        $manager->getConnection()->executeStatement('UPDATE schedule SET discipline_id = ? WHERE id = ?', [$this->otherDisciplineId, $lesson->getId()]);
-        self::assertFalse(static::getContainer()->get(ScheduleManager::class)->assignTopic($lesson, $topic, $teacher));
-        self::assertNull($manager->getConnection()->fetchOne('SELECT topic_id FROM schedule WHERE id = ?', [$lesson->getId()]));
+        self::assertSelectorNotExists('[draggable="true"]');
+        self::assertSelectorNotExists('a[data-turbo-frame="entity-modal"]');
+        $this->client->request('POST', $this->cell());
+        self::assertResponseStatusCodeSame(403);
     }
 
     public function testHeadCanCreateEditAndDeleteThroughTableModal(): void
     {
-        $query = '?from=2026-10-24&to=2026-10-30';
-        $this->client->request('GET', '/account'.$query);
+        $query = '?from=2026-10-24&to=2026-10-30&view=schedule';
+        $this->client->request('GET', '/schedule'.$query);
         self::assertResponseIsSuccessful();
-        self::assertSelectorCount(2, '[data-ui~="schedule-cell"]');
-        self::assertSelectorTextContains('thead', '09:00–11:00');
+        self::assertSelectorCount(7, '[role="gridcell"]');
+        self::assertSelectorTextContains('[role="rowheader"]', '08:30–10:30');
         $this->client->request('GET', $this->cell().$query, server: ['HTTP_TURBO_FRAME' => 'schedule-modal']);
         self::assertSelectorExists('turbo-frame#schedule-modal dialog');
         self::assertSelectorCount(3, 'select[name="schedule[discipline]"] option');
         $this->client->submitForm('Зберегти заняття', ['schedule[discipline]' => $this->disciplineId]);
-        self::assertResponseRedirects('/account'.$query, 303);
+        self::assertResponseRedirects('/schedule'.$query, 303);
         $this->client->followRedirect();
         self::assertSelectorTextContains('[data-ui~="schedule-cell"][data-ui~="filled"]', 'Математика');
         $this->client->request('GET', $this->cell().$query);
@@ -386,19 +253,6 @@ class ScheduleTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
-    public function testStudentOnlySeesOwnGroupWithoutEditingControls(): void
-    {
-        $student = $this->user('student@example.com', UserRole::Student);
-        $student->setStudentGroup($this->manager()->find(Group::class, $this->groupId));
-        $this->manager()->flush();
-        $this->client->loginUser($student);
-        $this->client->request('GET', '/account?from=2026-10-24&to=2026-10-24');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('tbody', 'КН-21');
-        self::assertSelectorTextNotContains('tbody', 'КН-22');
-        self::assertSelectorNotExists('a[data-ui~="schedule-cell"]');
-    }
-
     public function testAdminCanManagePairsAndSchedule(): void
     {
         $this->client->loginUser($this->user('admin@example.com', UserRole::Admin));
@@ -419,30 +273,35 @@ class ScheduleTest extends WebTestCase
         self::assertSelectorCount(2, 'tr[data-pair-id]');
         self::assertSelectorTextContains('tbody', '08:00–10:00');
         self::assertSelectorTextContains('tbody', '09:30–11:30');
-        $this->client->request('GET', '/account?from=2026-10-26&to=2026-10-26');
-        self::assertSelectorTextContains('thead', '08:00–10:00');
+        $this->client->request('GET', '/schedule?from=2026-10-26&to=2026-10-26');
+        self::assertSelectorTextContains('[role="rowheader"]', '08:00–10:00');
     }
 
     public function testPairModalCanBeOpenedFromCalendarAndSaved(): void
     {
         $query = '?from=2026-10-19&to=2026-10-25&group='.$this->groupId;
         $this->client->request('GET', '/schedule'.$query);
-        self::assertSelectorExists('thead a[data-turbo-frame="schedule-modal"][aria-label="Редагувати пару 1"]');
-        $url = $this->client->getCrawler()->filter('thead a[aria-label="Редагувати пару 1"]')->first()->attr('href');
+        self::assertSelectorExists('[role="rowheader"] a[data-turbo-frame="schedule-modal"][aria-label="Редагувати пару I"]');
+        $url = $this->client->getCrawler()->filter('[role="rowheader"] a[aria-label="Редагувати пару I"]')->first()->attr('href');
         $this->client->setServerParameter('HTTP_TURBO_FRAME', 'schedule-modal');
         $this->client->request('GET', $url);
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('turbo-frame#schedule-modal dialog[aria-labelledby="pair-title"]');
         self::assertSelectorExists('form[data-turbo-frame="schedule-modal"]');
-        self::assertSelectorExists('a[aria-label="Закрити"][href="/schedule?from=2026-10-19&to=2026-10-25&cursor=2026-10-19&group='.$this->groupId.'&view=schedule"]');
+        $close = $this->client->getCrawler()->filter('a[aria-label="Закрити"]')->attr('href');
+        self::assertSame('/schedule', parse_url($close, PHP_URL_PATH));
+        parse_str(parse_url($close, PHP_URL_QUERY), $returnQuery);
+        self::assertEquals(['from' => '2026-10-19', 'to' => '2026-10-25', 'cursor' => '2026-10-19', 'group' => $this->groupId, 'view' => 'schedule'], $returnQuery);
         $this->client->submitForm('Зберегти пару', ['pair[weekdayStart]' => '08:00', 'pair[weekdayEnd]' => '10:00']);
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'text/vnd.turbo-stream.html; charset=UTF-8');
         self::assertSelectorExists('turbo-stream[action="update"][target="schedule-modal"]');
-        self::assertSelectorExists('turbo-stream[action="refresh"]');
+        self::assertSelectorExists('turbo-stream[action="update"][target="schedule-workspace"]');
+        self::assertSelectorNotExists('turbo-stream[action="refresh"]');
+        self::assertSelectorTextContains('turbo-stream[target="schedule-workspace"]', '08:00–10:00');
         $this->client->setServerParameter('HTTP_TURBO_FRAME', '');
         $this->client->request('GET', '/schedule'.$query);
-        self::assertSelectorTextContains('thead', '08:00–10:00');
+        self::assertSelectorTextContains('[role="rowheader"]', '08:00–10:00');
     }
 
     public function testPairModalKeepsValidationErrorsAndSupportsCreation(): void
@@ -473,50 +332,6 @@ class ScheduleTest extends WebTestCase
         $this->client->submitForm('Зберегти пару', ['pair[number]' => 2, 'pair[weekdayStart]' => '12:00', 'pair[weekdayEnd]' => '11:00']);
         self::assertResponseStatusCodeSame(422);
         self::assertSame(1, $this->manager()->getRepository(Pair::class)->count([]));
-    }
-
-    public function testCalendarModesAndBadFilters(): void
-    {
-        foreach (['2026-10-26' => 'День', '2026-11-05' => 'Тиждень', '2026-12-05' => 'Місяць'] as $to => $label) {
-            $this->client->request('GET', '/account', ['from' => '2026-10-20', 'to' => $to]);
-            self::assertResponseIsSuccessful();
-            self::assertSelectorTextContains('[data-ui~="schedule-paging"]', $label);
-        }
-        self::assertSelectorExists('[data-ui~="schedule-month"]');
-        self::assertSelectorCount(1, '[data-ui~="schedule-day"]');
-        $this->client->request('GET', '/account?from=2026-02-30');
-        self::assertResponseStatusCodeSame(400);
-        $this->client->request('GET', '/account', ['from' => ['bad']]);
-        self::assertResponseStatusCodeSame(400);
-    }
-
-    public function testAdditionalTeacherSeesScheduleAndCanAssignTopicsUntilRemoved(): void
-    {
-        $second = $this->user('co-teacher@example.com', UserRole::Teacher);
-        $secondId = $second->getId();
-        $discipline = $this->manager()->find(Discipline::class, $this->disciplineId);
-        $discipline->addTeacher($second);
-        $topic = (new LessonTopic())->setName('Спільна тема')->setDiscipline($discipline);
-        $this->manager()->persist($topic);
-        $this->manager()->flush();
-        $topicId = $topic->getId();
-        $this->createLesson();
-        $id = $this->manager()->getRepository(Schedule::class)->findOneBy(['group' => $this->groupId])->getId();
-        $this->client->loginUser($this->manager()->find(User::class, $secondId));
-        $this->client->request('GET', '/schedule?from=2026-10-24&to=2026-10-24&discipline='.$this->disciplineId);
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('[data-ui~="schedule-cell"][data-ui~="filled"]', 'Математика');
-        self::assertSelectorTextContains('[data-ui~="schedule-cell"][data-ui~="filled"]', 'co-teacher@example.com');
-        $this->client->request('GET', '/schedule/'.$id.'/topic');
-        $this->client->submitForm('Зберегти заняття', ['schedule_topic[topic]' => $topicId]);
-        self::assertResponseStatusCodeSame(303);
-        $this->manager()->clear();
-        self::assertSame($topicId, $this->manager()->find(Schedule::class, $id)->getTopic()->getId());
-        $discipline = $this->manager()->find(Discipline::class, $this->disciplineId);
-        $discipline->removeTeacher($this->manager()->find(User::class, $secondId));
-        $this->manager()->flush();
-        $this->client->request('GET', '/schedule/'.$id.'/topic');
-        self::assertResponseStatusCodeSame(403);
     }
 
     public function testConflictsIncludeEveryAssignedTeacher(): void

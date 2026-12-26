@@ -1,0 +1,9 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Успішність · College LMS{% endblock %}
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold">Успішність</h1><p class="mt-1 text-sm text-zinc-500">{% if scale %}Середній бал: {{ average ?? '—' }} · {{ scale }}-бальна шкала{% else %}Вас ще не додано до групи.{% endif %}</p></header>
+<div class="grid items-start gap-6 xl:grid-cols-2">
+    <section class="panel"><h2 class="panel-title">{% include 'layouts/_menu_icon.html.twig' with {icon: 'trend'} only %}Поточні бали за дисциплінами</h2><ul class="space-y-4">{% for course in courses %}<li><div class="mb-1 flex justify-between gap-3 text-sm"><a class="hover:underline" href="{{ path('app_student_course', {id: course.id}) }}">{{ course.name }}</a><span class="tabular-nums">{{ courseAverages[course.id] ?? '—' }}/{{ scale }}</span></div>{% if courseAverages[course.id] is defined %}<meter class="h-3 w-full" max="{{ scale }}" value="{{ courseAverages[course.id] }}" aria-label="Середній бал: {{ course.name }}"></meter>{% endif %}</li>{% else %}<li class="text-sm text-zinc-500">Дисциплін ще немає.</li>{% endfor %}</ul></section>
+    <section class="panel"><h2 class="panel-title">{% include 'layouts/_menu_icon.html.twig' with {icon: 'clipboard-list'} only %}Модульний контроль</h2><div class="overflow-x-auto"><table class="v0-table w-full text-left text-sm"><thead><tr><th>Дисципліна</th><th>Модуль</th><th>Оцінка</th></tr></thead><tbody>{% for mark in modules %}<tr><td>{{ mark.module.discipline.name }}</td><td>{{ mark.module.title }}</td><td>{{ mark.grade }}/{{ scale }}</td></tr>{% else %}<tr><td colspan="3" class="text-zinc-500">Модульних оцінок ще немає.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
+{% endblock %}

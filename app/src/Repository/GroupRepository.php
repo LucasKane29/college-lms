@@ -26,6 +26,18 @@ class GroupRepository extends ServiceEntityRepository
         return $query;
     }
 
+    /** @return list<array<string, mixed>> */
+    public function findManagedCatalog(User $actor, bool $admin): array
+    {
+        return $this->manageableBy($actor, $admin)
+            ->select('g.id', 'g.name', 'sp.name AS specialisationName', 'g.year', 'g.gradingScale', 'c.fullName AS curatorName',
+                'COUNT(DISTINCT s.id) AS studentsCount', 'COUNT(DISTINCT d.id) AS disciplinesCount')
+            ->leftJoin('g.specialisation', 'sp')->leftJoin('g.curator', 'c')->leftJoin('g.students', 's')->leftJoin('g.disciplines', 'd')
+            ->groupBy('g.id', 'g.name', 'sp.name', 'g.year', 'g.gradingScale', 'c.fullName')
+            ->orderBy('g.year', 'ASC')->addOrderBy('g.name', 'ASC')->addOrderBy('g.id', 'ASC')
+            ->getQuery()->getArrayResult();
+    }
+
     public function isTaughtBy(Group $group, User $teacher): bool
     {
         return 0 < (int) $this->createQueryBuilder('g')->select('COUNT(g.id)')

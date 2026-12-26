@@ -1,0 +1,18 @@
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Викладачі · College LMS{% endblock %}
+{% block workspace_content %}
+{% set canManageTeachers = is_granted('ROLE_HEAD_TEACHER') %}
+<header class="mb-6"><h1 class="text-2xl font-bold tracking-tight">Викладачі</h1><p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ total }} викладачів у коледжі</p></header>
+<section class="flex flex-col gap-4" aria-label="Список викладачів" data-controller="catalog" data-catalog-empty-value="Викладачів ще немає. Додайте першого." data-catalog-filtered-value="За вашим запитом викладачів не знайдено">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">{% include 'ui/_catalog_search.html.twig' with {label: 'Пошук викладачів', placeholder: 'Пошук за ПІБ, посадою, комісією або поштою', value: search} only %}{% if canManageTeachers %}<a class="button shrink-0" href="{{ path('app_person_new', {kind: 'teacher'}) }}" data-turbo-frame="entity-modal">{% include 'layouts/_menu_icon.html.twig' with {icon: 'plus'} only %}Новий викладач</a>{% endif %}</div>
+    <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-[#1F1F23] dark:bg-[#0F0F12]" data-catalog-target="table"{% if not teachers %} hidden{% endif %}><table class="v0-table"><thead><tr><th scope="col">Викладач</th><th class="hidden md:table-cell" scope="col">Циклова комісія</th><th class="hidden xl:table-cell" scope="col">Пошта</th><th class="text-right" scope="col">Дисципліни</th><th class="hidden text-right xl:table-cell" scope="col">Групи</th><th class="w-12" scope="col"><span class="sr-only">Дії</span></th></tr></thead><tbody>
+        {% for row in teachers %}{% set teacher = row[0] %}<tr data-teacher-id="{{ teacher.id }}" data-catalog-target="row" data-search="{{ teacher.fullName }} {{ teacher.position }} {{ teacher.department }} {{ teacher.email }}">
+            <td class="max-w-72"><span class="block truncate font-medium text-zinc-900 dark:text-zinc-100">{{ teacher.fullName }}</span><span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ teacher.position ?: 'Посаду не вказано' }}</span><span class="block truncate text-xs text-zinc-500 xl:hidden dark:text-zinc-400">{{ teacher.email }}</span></td>
+            <td class="hidden max-w-64 truncate text-zinc-700 md:table-cell dark:text-zinc-300">{{ teacher.department ?: 'Не вказано' }}</td><td class="hidden whitespace-nowrap text-zinc-600 xl:table-cell dark:text-zinc-400"><a class="hover:underline" href="mailto:{{ teacher.email }}">{{ teacher.email }}</a></td>
+            <td class="text-right text-zinc-900 tabular-nums dark:text-zinc-100">{{ row.disciplinesCount }}</td><td class="hidden text-right text-zinc-600 tabular-nums xl:table-cell dark:text-zinc-400">{{ row.groupsCount }}</td>
+            <td>{% if canManageTeachers %}<a class="button button-ghost button-icon" href="{{ path('app_person_edit', {kind: 'teacher', id: teacher.id}) }}" data-turbo-frame="entity-modal" aria-label="Редагувати викладача {{ teacher.fullName }}">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a>{% endif %}</td>
+        </tr>{% endfor %}
+    </tbody></table></div>
+    {% include 'ui/_catalog_empty.html.twig' with {hasRows: teachers|length > 0, message: 'Викладачів ще немає. Додайте першого.'} only %}
+</section>
+{% endblock %}

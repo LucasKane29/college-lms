@@ -70,14 +70,14 @@ class SecurityTest extends WebTestCase
         $this->client->submitForm('Увійти', ['email' => 'STUDENT@EXAMPLE.COM', 'password' => 'StudyPass123!']);
         self::assertResponseRedirects('/account', 303);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('h1', 'Розклад занять');
-        self::assertSelectorTextContains('[data-ui~="schedule-profile"]', 'Олена Коваленко');
+        self::assertSelectorTextContains('h1', 'Кабінет у розробці');
+        self::assertSelectorTextContains('[data-ui="role-workspace"]', 'Олена Коваленко');
         self::assertSelectorTextContains('main', 'student@example.com');
 
         $this->client->request('GET', '/registration');
         self::assertResponseRedirects('/account', 303);
         $this->client->followRedirect();
-        $this->client->submitForm('Вийти з облікового запису');
+        $this->client->submitForm('Вийти');
         self::assertResponseRedirects('/login');
         $this->client->request('GET', '/account');
         self::assertResponseRedirects('/login');
@@ -192,6 +192,7 @@ class SecurityTest extends WebTestCase
         $this->client->loginUser($actor);
 
         $this->client->request('GET', '/account');
+        if (in_array($role, [UserRole::HeadTeacher, UserRole::Director, UserRole::Teacher, UserRole::Student], true)) $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorNotExists('a[href="/admin/users"]');
         $this->client->request('GET', '/admin/users');
@@ -217,7 +218,7 @@ class SecurityTest extends WebTestCase
         $target = $this->createUser('target@example.com', UserRole::Teacher);
         $this->client->loginUser($admin);
 
-        $this->client->request('GET', '/account');
+        $this->client->request('GET', '/dashboard');
         self::assertSelectorExists('a[href="/admin/users"]');
         $this->client->clickLink('Користувачі');
         self::assertResponseIsSuccessful();
@@ -269,7 +270,7 @@ class SecurityTest extends WebTestCase
     public function testAdminInheritsAllRoles(): void
     {
         $this->client->loginUser($this->createUser('admin@example.com', UserRole::Admin));
-        $this->client->request('GET', '/account');
+        $this->client->request('GET', '/dashboard');
         self::assertResponseIsSuccessful();
         $security = static::getContainer()->get(Security::class);
 
@@ -307,7 +308,7 @@ class SecurityTest extends WebTestCase
 
         $this->client->request('GET', '/login');
         $this->client->submitForm('Увійти', ['email' => 'admin@example.com', 'password' => 'InitialAdminPass123!']);
-        self::assertResponseRedirects('/account', 303);
+        self::assertResponseRedirects('/dashboard', 303);
         $this->client->request('GET', '/admin/users');
         self::assertResponseIsSuccessful();
     }
@@ -373,25 +374,28 @@ class SecurityTest extends WebTestCase
     public function testAuthenticatedMenuMatchesAssignedRole(UserRole $role): void
     {
         $this->client->loginUser($this->createUser('menu@example.com', $role));
+        $administration = in_array($role, [UserRole::HeadTeacher, UserRole::Director, UserRole::Admin], true);
         $this->client->request('GET', '/account');
-        self::assertResponseIsSuccessful();
-        self::assertSelectorExists('aside[data-ui~="schedule-profile"]');
-        self::assertSelectorExists('[data-controller="sidebar"]');
-        self::assertSelectorExists('button[aria-controls="workspace-menu"][aria-expanded="true"]');
-        self::assertSelectorExists('[data-ui~="workspace-menu"] a[href="/account"][aria-current="page"]');
-        $expected = match ($role) {
-            UserRole::Student => ['/account', '/lessons', '/student/group', '/student/disciplines', '/student/teachers'],
-            UserRole::Teacher => ['/account', '/lessons', '/schedule', '/teacher/groups', '/teacher/disciplines'],
-            UserRole::Curator => ['/account', '/curator/groups', '/curator/students'],
-            UserRole::HeadTeacher => ['/account', '/lessons', '/schedule', '/teacher/disciplines'],
-            UserRole::Director => ['/account', '/schedule'],
-            UserRole::Admin => ['/account', '/lessons', '/schedule', '/admin/users', '/curator/groups', '/curator/students', '/teacher/disciplines'],
-            default => ['/account'],
-        };
-        $actual = $this->client->getCrawler()->filter('[data-ui~="workspace-menu"] a')->each(
-            static fn ($link): string => $link->attr('href'),
-        );
-        self::assertSame($expected, $actual);
+        if ($administration) {
+            self::assertResponseRedirects('/dashboard', 303); $this->client->followRedirect();
+            self::assertSelectorExists('[data-controller="navigation"]');
+            $actual = $this->client->getCrawler()->filter('[data-ui~="workspace-menu"] a')->each(static fn ($link): string => $link->attr('href'));
+            self::assertSame(['/dashboard', '/teacher/disciplines', '/curator/groups', '/specialisations', '/teachers', '/curator/students', '/schedule'], $actual);
+            self::assertSelectorExists('a[href="/settings"]');
+        } elseif ($role === UserRole::Teacher) {
+            self::assertResponseRedirects('/teacher/dashboard', 303); $this->client->followRedirect();
+            self::assertSelectorExists('[data-interface="teacher"]');
+            $actual = $this->client->getCrawler()->filter('#workspace-menu a')->each(static fn ($link): string => $link->attr('href'));
+            self::assertSame(['/teacher/dashboard', '/teacher/disciplines', '/schedule'], $actual);
+        } elseif ($role === UserRole::Student) {
+            self::assertResponseRedirects('/student/dashboard', 303); $this->client->followRedirect();
+            self::assertSelectorExists('[data-interface="student"]');
+        } else {
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('[data-ui="role-workspace"]');
+            self::assertSelectorNotExists('#workspace-navigation');
+            self::assertSelectorNotExists('a[href="/settings"]');
+        }
         self::assertSelectorExists('form[action="/logout"] input[name="_csrf_token"]');
     }
 
@@ -399,30 +403,17 @@ class SecurityTest extends WebTestCase
     public function testLearningRoutesEnforceRolePermissions(UserRole $role): void
     {
         $this->client->loginUser($this->createUser('learning@example.com', $role));
-        $routes = [
-            '/student/group' => UserRole::Student,
-            '/student/disciplines' => UserRole::Student,
-            '/student/teachers' => UserRole::Student,
-            '/teacher/groups' => UserRole::Teacher,
-            '/teacher/disciplines' => UserRole::Teacher,
-        ];
-        foreach ($routes as $url => $requiredRole) {
+        foreach (['/student/group', '/student/disciplines', '/student/teachers', '/teacher/groups', '/teacher/disciplines'] as $url) {
             $this->client->request('GET', $url);
-            if (UserRole::Admin === $role || $requiredRole === $role || (UserRole::HeadTeacher === $role && '/teacher/disciplines' === $url)) {
-                self::assertResponseIsSuccessful();
-                self::assertSelectorNotExists('aside');
-                if (UserRole::Admin !== $role) {
-                    self::assertSelectorExists('[data-ui~="workspace-menu"] a[href="'.$url.'"][aria-current="page"]');
-                }
-            } else {
-                self::assertResponseStatusCodeSame(403);
-            }
+            $allowed = $role === UserRole::Admin || ($role === UserRole::Student && str_starts_with($url, '/student/')) || (in_array($role, [UserRole::HeadTeacher, UserRole::Director, UserRole::Teacher], true) && $url === '/teacher/disciplines');
+            self::assertResponseStatusCodeSame($allowed ? 200 : 403);
+            if (!$allowed && !in_array($role, [UserRole::HeadTeacher, UserRole::Director], true)) self::assertSelectorNotExists('#workspace-navigation');
         }
     }
 
     public function testPublicAuthenticationPagesKeepTheirLayout(): void
     {
-        foreach (['/login', '/registration'] as $url) {
+        foreach (['/', '/login', '/registration'] as $url) {
             $this->client->request('GET', $url);
             self::assertResponseIsSuccessful();
             self::assertSelectorExists('aside');

@@ -1,43 +1,10 @@
-{% extends 'admin/layout.html.twig' %}
-{% block title %}{{ lesson.name }} · College LMS{% endblock %}
-{% block admin_content %}
-    <a href="{{ path('app_lessons') }}">← Заняття</a>
-    <h1>{{ lesson.name }}</h1>
-    <p class="my-3 text-slate-500">{{ lesson.discipline.name }} · {{ lesson.discipline.teacherNames }}</p>
-    {% if lesson.description %}<div class="my-5 whitespace-pre-wrap wrap-anywhere rounded-xl bg-white p-5">{{ lesson.description }}</div>{% endif %}
-    {% if is_granted('LESSON_EDIT', lesson) %}
-        <div class="my-5 flex flex-wrap gap-4">
-            <a href="{{ path('app_lesson_edit', {id: lesson.id}) }}">Редагувати заняття</a>
-            <a href="{{ path('app_lesson_material_new', {id: lesson.id}) }}">Додати матеріал</a>
-            <a href="{{ path('app_lesson_quiz_new', {lessonId: lesson.id}) }}">Створити тест</a>
-        </div>
-    {% endif %}
-    <h2>Матеріали</h2>
-    <div class="space-y-4">
-        {% for material in materials %}
-            <article class="rounded-xl border border-slate-200 bg-white p-5" data-material-id="{{ material.id }}">
-                <h3 class="mb-3 text-lg font-semibold">{{ material.title }}</h3>
-                {% if material.kind == 'note' %}<div class="whitespace-pre-wrap wrap-anywhere leading-relaxed">{{ material.content }}</div>
-                {% elseif material.kind == 'link' %}<a href="{{ material.url }}" target="_blank" rel="noopener noreferrer">{{ material.url }}</a>
-                {% elseif material.kind == 'file' %}<a href="{{ path('app_lesson_material_download', {id: material.id}) }}" data-turbo="false">Завантажити {{ material.originalName }}</a>{% endif %}
-                {% if is_granted('LESSON_EDIT', lesson) %}
-                    <div class="mt-4 flex items-center gap-4"><a href="{{ path('app_lesson_material_edit', {materialId: material.id}) }}">Редагувати матеріал</a>
-                        <form method="post" action="{{ path('app_lesson_material_delete', {id: material.id}) }}" data-turbo-confirm="Видалити матеріал?">
-                            <input type="hidden" name="_token" value="{{ csrf_token('delete_material_' ~ material.id) }}"><button class="text-red-700" type="submit">Видалити матеріал</button>
-                        </form>
-                    </div>
-                {% endif %}
-            </article>
-        {% else %}<p class="text-slate-500">Матеріали ще не додано.</p>{% endfor %}
-    </div>
-    <h2>Тестування</h2>
-    <div class="space-y-3">
-        {% for quiz in quizzes %}
-            <article class="rounded-xl border border-slate-200 bg-white p-5" data-quiz-id="{{ quiz.id }}">
-                <a class="font-semibold" href="{{ path('app_lesson_quiz_show', {id: quiz.id}) }}">{{ quiz.title }}</a>
-                {% if not quiz.published %}<span class="ml-2 rounded bg-slate-100 px-2 py-1 text-xs">Чернетка</span>{% endif %}
-                <p class="mt-2 text-sm text-slate-500">Дозволено спроб: {{ quiz.maxAttempts }}</p>
-            </article>
-        {% else %}<p class="text-slate-500">Доступних тестів ще немає.</p>{% endfor %}
-    </div>
+{% extends 'layouts/authenticated.html.twig' %}
+{% block title %}Матеріали заняття · College LMS{% endblock %}
+{% block workspace_content %}
+<header class="mb-6"><h1 class="text-2xl font-bold tracking-tight">{{ lesson.name }}</h1><p class="mt-1 text-sm text-zinc-500">{{ lesson.discipline.name }}{% if app.user.role.value != 'ROLE_TEACHER' %} · {{ lesson.discipline.teacherNames }}{% endif %}</p></header>
+{% if lesson.description %}<div class="panel mb-5 whitespace-pre-wrap wrap-anywhere text-sm">{{ lesson.description }}</div>{% endif %}
+<header class="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-medium">Матеріали <span class="text-zinc-500">({{ materials|length }})</span></h2>{% if is_granted('LESSON_EDIT', lesson) %}<div class="flex gap-2"><a href="{{ path('app_lesson_edit', {id: lesson.id}) }}" data-turbo-frame="entity-modal" class="button button-secondary">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}Редагувати заняття</a><a href="{{ path('app_lesson_material_new', {id: lesson.id}) }}" data-turbo-frame="entity-modal" class="button">{% include 'layouts/_menu_icon.html.twig' with {icon: 'plus'} only %}Додати матеріал</a></div>{% endif %}</header>
+{% if materials %}<div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800"><table class="v0-table w-full text-left text-sm"><thead><tr><th>Назва</th><th class="w-24">Файл</th><th class="w-24">Розмір</th><th class="w-32">Додано</th><th class="w-32 text-right">Дії</th></tr></thead><tbody>{% for material in materials %}<tr data-material-id="{{ material.id }}"><td class="font-medium"><span class="flex items-center gap-2 [&_svg]:size-4 [&_svg]:text-zinc-400">{% include 'layouts/_menu_icon.html.twig' with {icon: 'file-text'} only %}{{ material.title }}</span></td><td title="{{ material.originalName }}">{{ material.kind == 'file' ? material.originalName|split('.')|last|upper : (material.kind == 'link' ? 'URL' : 'Текст') }}</td><td class="tabular-nums">{% set bytes = fileSizes[material.id] ?? null %}{{ bytes is not null ? (bytes >= 1048576 ? (bytes / 1048576)|number_format(1) ~ ' МБ' : (bytes / 1024)|number_format(1) ~ ' КБ') : '—' }}</td><td class="tabular-nums">{{ material.createdAt|date('d.m.Y', 'Europe/Kyiv') }}</td><td><div class="flex justify-end gap-1"><a class="action-button action-view button-icon button-sm" aria-label="Переглянути: {{ material.title }}" title="Переглянути" href="{{ path('app_lesson_material_view', {id: material.id}) }}" {% if material.kind == 'note' %}data-turbo-frame="entity-modal"{% else %}target="_blank" rel="noopener noreferrer" data-turbo="false"{% endif %}>{% include 'layouts/_menu_icon.html.twig' with {icon: 'eye'} only %}</a>{% if is_granted('LESSON_EDIT', lesson) %}<a class="action-button action-edit button-icon button-sm" aria-label="Редагувати: {{ material.title }}" title="Редагувати" href="{{ path('app_lesson_material_edit', {materialId: material.id}) }}" data-turbo-frame="entity-modal">{% include 'layouts/_menu_icon.html.twig' with {icon: 'pencil'} only %}</a><form method="post" action="{{ path('app_lesson_material_delete', {id: material.id}) }}" data-turbo-confirm="Видалити матеріал?"><input type="hidden" name="_token" value="{{ csrf_token('delete_material_' ~ material.id) }}"><button class="action-button action-delete button-icon button-sm" aria-label="Видалити: {{ material.title }}">{% include 'layouts/_menu_icon.html.twig' with {icon: 'trash'} only %}</button></form>{% endif %}</div></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="rounded-lg border border-dashed border-zinc-200 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800">Матеріалів ще немає.{% if is_granted('LESSON_EDIT', lesson) %} Додайте перший файл кнопкою вище.{% endif %}</p>{% endif %}
+<header class="mt-8 mb-4 flex items-center justify-between gap-3"><h2 class="text-sm font-medium">Завдання та тестування</h2>{% if is_granted('LESSON_EDIT', lesson) %}<a class="button button-secondary" data-turbo-frame="entity-modal" href="{{ path('app_lesson_assignments', {lessonId: lesson.id}) }}">{% include 'layouts/_menu_icon.html.twig' with {icon: 'plus'} only %}Додати завдання</a>{% endif %}</header>
+<div class="space-y-3">{% for assignment in assignments %}<a class="block rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800" data-assignment-id="{{ assignment.id }}" href="{{ path('app_assignment_show', {id: assignment.id}) }}"><strong>{{ assignment.title }}</strong><span class="mt-1 block text-xs text-zinc-500">{{ assignment.kind == 'file' ? 'Файл' : 'Текст' }} · Дедлайн {{ assignment.deadline|date('d.m.Y H:i', 'Europe/Kyiv') }}</span></a>{% endfor %}{% for quiz in quizzes %}<article class="rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800" data-quiz-id="{{ quiz.id }}"><a class="font-medium" href="{{ path('app_lesson_quiz_show', {id: quiz.id}) }}">{{ quiz.title }}</a>{% if not quiz.published %}<span class="ml-2 text-xs text-zinc-500">Чернетка</span>{% endif %}<p class="mt-1 text-xs text-zinc-500">Тест · {{ quiz.timeLimitMinutes }} хв · {{ quiz.questions|length }} запитань</p></article>{% endfor %}{% if not assignments and not quizzes %}<p class="text-sm text-zinc-500">Завдань ще немає.</p>{% endif %}</div>
 {% endblock %}

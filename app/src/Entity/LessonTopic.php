@@ -2,10 +2,11 @@
 
 namespace App\Entity;
 
+use App\Repository\LessonTopicRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: LessonTopicRepository::class)]
 #[ORM\Table(name: 'lessons')]
 #[ORM\Index(name: 'IDX_LESSONS_DISCIPLINE', columns: ['discipline_id'])]
 class LessonTopic
@@ -25,6 +26,12 @@ class LessonTopic
     #[ORM\Column(type: 'text', nullable: true)]
     #[Assert\Length(max: 20000)]
     private ?string $description = null;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $published = false;
+
+    public function isPublished(): bool { return $this->published; }
+    public function publish(): void { $this->published = true; }
 
     public function getDescription(): ?string { return $this->description; }
     public function setDescription(?string $description): static { $this->description = $description; return $this; }
